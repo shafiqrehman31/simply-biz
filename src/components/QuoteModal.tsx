@@ -1,33 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import { SiteBranding, JurisdictionType } from '../types';
+import { SiteBranding, JurisdictionType, QuoteSubmissionSummary } from '../types';
 import { addLead } from '../services/storage';
+import { getProposalPdfFilename } from '../services/pdfProposal';
 import { 
   X, 
   Send, 
-  CheckCircle2, 
-  Mail, 
-  Phone, 
-  Building2, 
   Sparkles, 
-  FileText, 
-  MessageCircle, 
-  ArrowRight,
   ShieldCheck,
-  Eye
 } from 'lucide-react';
+
+const LAST_SUBMISSION_SESSION_KEY = 'simplybiz_last_quote_summary';
 
 interface QuoteModalProps {
   isOpen: boolean;
   onClose: () => void;
   branding: SiteBranding;
   initialService?: string;
+  onQuoteSubmitted?: (summary: QuoteSubmissionSummary) => void;
 }
 
 export const QuoteModal: React.FC<QuoteModalProps> = ({
   isOpen,
   onClose,
-  branding,
+  branding: _branding,
   initialService,
+  onQuoteSubmitted,
 }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -42,13 +39,13 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
   );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submittedLead, setSubmittedLead] = useState<{
-    id: string;
-    email: string;
-    name: string;
-    previewHtml?: string;
-  } | null>(null);
-  const [showEmailPreview, setShowEmailPreview] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && initialService) {
+      setMessage(`Inquiring about ${initialService} package and residence visas.`);
+    }
+  }, [isOpen, initialService]);
 
   // Close on Escape
   useEffect(() => {
@@ -66,9 +63,11 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !phone.trim()) {
+      setFormError('Please provide your full name, email address, and phone number.');
       return;
     }
 
+    setFormError(null);
     setIsSubmitting(true);
     try {
       const res = await addLead({
@@ -83,25 +82,50 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
         message: message.trim(),
       });
 
-      // Find the customer email preview from emailsSent
-      const customerEmailLog = res.emailsSent.find(e => e.type === 'customer_confirmation');
+      const customerEmailLog = res.emailsSent.find((em) => em.type === 'customer_confirmation');
+      const adminEmailLog = res.emailsSent.find((em) => em.type === 'admin_notification');
 
-      setSubmittedLead({
-        id: res.lead.id,
-        email: res.lead.email,
-        name: res.lead.name,
-        previewHtml: customerEmailLog?.htmlBody,
-      });
+      const summary: QuoteSubmissionSummary = {
+        lead: res.lead,
+        customerEmailHtml: customerEmailLog?.htmlBody,
+        customerEmailStatus: customerEmailLog?.status || 'Sent',
+        customerEmailNote: customerEmailLog?.deliveryNote,
+        adminEmailStatus: adminEmailLog?.status || 'Sent',
+        pipedriveSynced: res.lead.pipedriveStatus === 'synced',
+        pipedriveDealId: res.lead.pipedriveDealId ? String(res.lead.pipedriveDealId) : undefined,
+        pdfFilename: getProposalPdfFilename(res.lead),
+      };
+
+      try {
+        sessionStorage.setItem(LAST_SUBMISSION_SESSION_KEY, JSON.stringify(summary));
+      } catch {
+        // ignore storage quota errors
+      }
+
+      setName('');
+      setEmail('');
+      setPhone('');
+      setCompany('');
+      setMessage('');
+
+      window.dispatchEvent(new CustomEvent('simplybiz_quote_submitted', { detail: summary }));
+
+      if (onQuoteSubmitted) {
+        onQuoteSubmitted(summary);
+      } else {
+        onClose();
+        window.location.hash = 'thank-you';
+      }
     } catch (err) {
       console.error('Failed to submit quote inquiry:', err);
+      setFormError('Unable to submit your quote right now. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleResetAndClose = () => {
-    setSubmittedLead(null);
-    setShowEmailPreview(false);
+    setFormError(null);
     setName('');
     setEmail('');
     setPhone('');
@@ -109,8 +133,6 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
     setMessage('');
     onClose();
   };
-
-  const cleanPhone = branding.whatsappNumber.replace(/[^0-9]/g, '');
 
   return (
     <div 
@@ -150,96 +172,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
 
         {/* Content Area */}
         <div className="p-6 sm:p-8 pt-6 max-h-[80vh] overflow-y-auto">
-          {submittedLead ? (
-            <div className="space-y-6 text-center py-4">
-              <div className="w-16 h-16 rounded-2xl neo-inset mx-auto flex items-center justify-center text-emerald-600 bg-emerald-50">
-                <CheckCircle2 className="w-10 h-10" />
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="text-2xl font-extrabold text-[#00106b]">
-                  Quote Request Dispatched!
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-                  Thank you, <strong className="text-[#00106b]">{submittedLead.name}</strong>. Your setup reference is <span className="font-mono font-bold text-[#00106b] bg-slate-200/80 px-2 py-0.5 rounded">{submittedLead.id}</span>.
-                </p>
-              </div>
-
-              {/* Email Delivery Confirmation Cards */}
-              <div className="space-y-2.5 text-left text-xs max-w-md mx-auto">
-                <div className="neo-box p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5 text-emerald-900 font-semibold">
-                    <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Confirmation sent to: <strong>{submittedLead.email}</strong></span>
-                  </div>
-                  <span className="text-[10px] bg-emerald-200 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                    Delivered
-                  </span>
-                </div>
-
-                <div className="neo-box p-3.5 rounded-xl border border-blue-200 bg-blue-50/70 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5 text-blue-900 font-semibold">
-                    <Building2 className="w-4 h-4 text-blue-600 shrink-0" />
-                    <span>Dispatched to Simply Biz CRM & info@simply-biz.com</span>
-                  </div>
-                  <span className="text-[10px] bg-blue-200 text-blue-800 font-bold px-2 py-0.5 rounded-full">
-                    Recorded
-                  </span>
-                </div>
-              </div>
-
-              {/* Toggle to preview the customer email */}
-              {submittedLead.previewHtml && (
-                <div className="pt-2 text-left">
-                  <button
-                    type="button"
-                    onClick={() => setShowEmailPreview(!showEmailPreview)}
-                    className="neo-btn-neutral w-full py-2.5 px-4 rounded-xl text-xs font-bold text-[#00106b] flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4 text-[#f85508]" />
-                    <span>{showEmailPreview ? 'Hide Email Preview' : 'Preview Generated Email Template'}</span>
-                  </button>
-
-                  {showEmailPreview && (
-                    <div className="mt-3 p-4 rounded-2xl neo-inset bg-white border border-slate-200 text-left text-xs max-h-64 overflow-y-auto">
-                      <div className="font-bold text-[#00106b] border-b pb-2 mb-2 flex items-center justify-between">
-                        <span>Customer Email Copy:</span>
-                        <span className="text-[10px] text-slate-400 font-normal">To: {submittedLead.email}</span>
-                      </div>
-                      <iframe
-                        srcDoc={submittedLead.previewHtml}
-                        title="Customer Email Template Preview"
-                        className="w-full h-80 border-0 rounded-lg"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Action Buttons */}
-              <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <a
-                  href={`https://wa.me/${cleanPhone || '971527104488'}?text=${encodeURIComponent(
-                    `Hello Simply Biz Team, I just submitted quote request #${submittedLead.id} on your website. I would like to speak with an advisor.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full sm:w-auto px-6 py-3 rounded-xl text-xs font-bold bg-[#25D366] hover:bg-[#20bd5a] text-white flex items-center justify-center gap-2 shadow-md cursor-pointer transition-transform hover:scale-102"
-                >
-                  <MessageCircle className="w-4 h-4 fill-white text-[#25D366]" />
-                  <span>Chat with Advisor on WhatsApp</span>
-                </a>
-
-                <button
-                  onClick={handleResetAndClose}
-                  className="w-full sm:w-auto neo-btn-primary px-6 py-3 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  Close & Done
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
               
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
@@ -386,6 +319,12 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
                 />
               </div>
 
+              {formError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                  {formError}
+                </div>
+              )}
+
               <div className="pt-2">
                 <button
                   type="submit"
@@ -408,7 +347,6 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
                 <span>Zero spam guarantee. Itemized government tariff provided.</span>
               </div>
             </form>
-          )}
         </div>
 
       </div>

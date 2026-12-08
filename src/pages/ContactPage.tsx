@@ -1,19 +1,17 @@
 import React, { useState } from 'react';
-import { PageRoute, SiteBranding, JurisdictionType } from '../types';
+import { PageRoute, SiteBranding, JurisdictionType, QuoteSubmissionSummary } from '../types';
 import { addLead } from '../services/storage';
+import { getProposalPdfFilename } from '../services/pdfProposal';
 import { APP_IMAGES } from '../assets/images';
 import { 
   Mail, 
   Phone, 
   MapPin, 
   Send, 
-  CheckCircle2, 
-  MessageSquare, 
-  Building2, 
   Clock, 
-  Sparkles,
-  ArrowRight
 } from 'lucide-react';
+
+const LAST_SUBMISSION_SESSION_KEY = 'simplybiz_last_quote_summary';
 
 interface ContactPageProps {
   branding: SiteBranding;
@@ -22,12 +20,14 @@ interface ContactPageProps {
     serviceTitle?: string;
     details?: string;
   };
+  onQuoteSubmitted?: (summary: QuoteSubmissionSummary) => void;
 }
 
 export const ContactPage: React.FC<ContactPageProps> = ({ 
   branding, 
   onNavigate,
-  initialInterest 
+  initialInterest,
+  onQuoteSubmitted,
 }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -44,20 +44,16 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submittedResult, setSubmittedResult] = useState<{
-    leadId: string;
-    pipedriveSynced: boolean;
-    dealId?: string;
-    recipientEmail: string;
-  } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim() || !phone.trim()) {
-      alert('Please provide your name, email, and phone number.');
+      setFormError('Please provide your name, email, and phone number.');
       return;
     }
 
+    setFormError(null);
     setIsSubmitting(true);
 
     try {
@@ -73,12 +69,25 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         message: message.trim(),
       });
 
-      setSubmittedResult({
-        leadId: res.lead.id,
+      const customerEmailLog = res.emailsSent.find((em) => em.type === 'customer_confirmation');
+      const adminEmailLog = res.emailsSent.find((em) => em.type === 'admin_notification');
+
+      const summary: QuoteSubmissionSummary = {
+        lead: res.lead,
+        customerEmailHtml: customerEmailLog?.htmlBody,
+        customerEmailStatus: customerEmailLog?.status || 'Sent',
+        customerEmailNote: customerEmailLog?.deliveryNote,
+        adminEmailStatus: adminEmailLog?.status || 'Sent',
         pipedriveSynced: res.lead.pipedriveStatus === 'synced',
-        dealId: res.lead.pipedriveDealId ? String(res.lead.pipedriveDealId) : undefined,
-        recipientEmail: email.trim(),
-      });
+        pipedriveDealId: res.lead.pipedriveDealId ? String(res.lead.pipedriveDealId) : undefined,
+        pdfFilename: getProposalPdfFilename(res.lead),
+      };
+
+      try {
+        sessionStorage.setItem(LAST_SUBMISSION_SESSION_KEY, JSON.stringify(summary));
+      } catch {
+        // ignore storage quota errors
+      }
 
       // Clear form
       setName('');
@@ -86,9 +95,17 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       setPhone('');
       setCompany('');
       setMessage('');
+
+      window.dispatchEvent(new CustomEvent('simplybiz_quote_submitted', { detail: summary }));
+
+      if (onQuoteSubmitted) {
+        onQuoteSubmitted(summary);
+      } else {
+        onNavigate('thank-you');
+      }
     } catch (err) {
       console.error(err);
-      alert('Failed to submit inquiry. Please try again.');
+      setFormError('Failed to submit inquiry. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -114,61 +131,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         
         {/* Contact Form (Neomorphic Tactile Card) */}
         <div className="lg:col-span-7 neo-box rounded-3xl p-8 sm:p-10 border border-white">
-          {submittedResult ? (
-            <div className="text-center py-8 space-y-6">
-              <div className="w-16 h-16 rounded-2xl neo-inset mx-auto flex items-center justify-center text-emerald-600">
-                <CheckCircle2 className="w-10 h-10" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-2xl font-extrabold text-[#00106b]">
-                  Inquiry Successfully Received!
-                </h3>
-                <p className="text-sm text-slate-600 max-w-md mx-auto">
-                  Reference: <span className="font-mono font-bold text-[#00106b]">{submittedResult.leadId}</span>. A senior corporate advisor has been assigned to your file.
-                </p>
-              </div>
-
-              {/* Email Delivery Feedback */}
-              <div className="space-y-2 max-w-md mx-auto text-xs text-left">
-                <div className="p-3 rounded-xl neo-inset bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Confirmation email delivered to: <strong>{submittedResult.recipientEmail}</strong></span>
-                  </div>
-                  <span className="text-[10px] bg-emerald-200 font-bold px-2 py-0.5 rounded-full text-emerald-800">
-                    Sent
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl neo-inset bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-[#00106b] shrink-0" />
-                    <span>Dispatched to Simply Biz CRM & info@simply-biz.com</span>
-                  </div>
-                  <span className="text-[10px] bg-blue-100 font-bold px-2 py-0.5 rounded-full text-[#00106b]">
-                    Logged
-                  </span>
-                </div>
-              </div>
-
-              {submittedResult.pipedriveSynced && (
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl neo-inset text-xs font-semibold text-emerald-700">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>Synchronized to Pipedrive CRM {submittedResult.dealId ? `(${submittedResult.dealId})` : ''}</span>
-                </div>
-              )}
-
-              <div className="pt-6">
-                <button
-                  onClick={() => setSubmittedResult(null)}
-                  className="neo-btn-primary px-6 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  Submit Another Inquiry
-                </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-2">
@@ -311,6 +274,12 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 />
               </div>
 
+              {formError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                  {formError}
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={isSubmitting}
@@ -330,7 +299,6 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 🔒 Your confidential information is protected under UAE data privacy laws and processed via our encrypted CRM.
               </div>
             </form>
-          )}
         </div>
 
         {/* Contact Info & Office (5 Cols) */}

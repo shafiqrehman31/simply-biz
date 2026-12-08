@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { PageRoute, CMSData } from './types';
+import { PageRoute, CMSData, QuoteSubmissionSummary } from './types';
 import {
   getCMSData,
   saveCMSData,
@@ -21,11 +21,14 @@ import { AboutPage } from './pages/AboutPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { WhyChooseUsPage } from './pages/WhyChooseUsPage';
 import { ContactPage } from './pages/ContactPage';
+import { ThankYouPage } from './pages/ThankYouPage';
 import { AdminPage } from './pages/AdminPage';
 import { TermsPage } from './pages/TermsPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { RefundPage } from './pages/RefundPage';
 import { DisclaimerPage } from './pages/DisclaimerPage';
+
+const LAST_SUBMISSION_SESSION_KEY = 'simplybiz_last_quote_summary';
 
 export default function App() {
   const [cmsData, setCmsData] = useState<CMSData>(getCMSData());
@@ -35,10 +38,18 @@ export default function App() {
     details?: string;
   } | undefined>(undefined);
 
-  // Global modals state
+  // Global modals state & last submission summary
   const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false);
   const [quoteServiceInitial, setQuoteServiceInitial] = useState<string | undefined>(undefined);
   const [isWhatsAppChatbotOpen, setIsWhatsAppChatbotOpen] = useState(false);
+  const [lastSubmission, setLastSubmission] = useState<QuoteSubmissionSummary | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(LAST_SUBMISSION_SESSION_KEY);
+      return raw ? (JSON.parse(raw) as QuoteSubmissionSummary) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Sync route with URL hash or pathname (/admin or #admin) on load and navigation
   useEffect(() => {
@@ -46,22 +57,40 @@ export default function App() {
       const hash = window.location.hash.replace('#', '').toLowerCase() as PageRoute;
       const pathRoute = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase() as PageRoute;
       const validRoutes: PageRoute[] = [
-        'home', 'about', 'services', 'why-us', 'contact', 'admin',
+        'home', 'about', 'services', 'why-us', 'contact', 'thank-you', 'admin',
         'terms', 'privacy', 'refund', 'disclaimer'
       ];
-      if (validRoutes.includes(hash)) {
-        setCurrentPage(hash);
-      } else if (validRoutes.includes(pathRoute)) {
-        setCurrentPage(pathRoute);
+      const target = validRoutes.includes(hash) ? hash : validRoutes.includes(pathRoute) ? pathRoute : null;
+      if (target) {
+        if (target === 'thank-you') {
+          try {
+            const raw = sessionStorage.getItem(LAST_SUBMISSION_SESSION_KEY);
+            if (raw) {
+              setLastSubmission(JSON.parse(raw) as QuoteSubmissionSummary);
+            }
+          } catch {
+            // ignore
+          }
+        }
+        setCurrentPage(target);
+      }
+    };
+
+    const handleGlobalQuoteEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<QuoteSubmissionSummary>;
+      if (customEvent.detail) {
+        handleQuoteSubmitted(customEvent.detail);
       }
     };
 
     syncRouteFromLocation();
     window.addEventListener('hashchange', syncRouteFromLocation);
     window.addEventListener('popstate', syncRouteFromLocation);
+    window.addEventListener('simplybiz_quote_submitted', handleGlobalQuoteEvent);
     return () => {
       window.removeEventListener('hashchange', syncRouteFromLocation);
       window.removeEventListener('popstate', syncRouteFromLocation);
+      window.removeEventListener('simplybiz_quote_submitted', handleGlobalQuoteEvent);
     };
   }, []);
 
@@ -127,6 +156,18 @@ export default function App() {
     setIsQuoteModalOpen(true);
   };
 
+  const handleQuoteSubmitted = (summary: QuoteSubmissionSummary) => {
+    setLastSubmission(summary);
+    try {
+      sessionStorage.setItem(LAST_SUBMISSION_SESSION_KEY, JSON.stringify(summary));
+    } catch {
+      // ignore storage quota errors
+    }
+    setIsQuoteModalOpen(false);
+    setIsWhatsAppChatbotOpen(false);
+    handleNavigate('thank-you');
+  };
+
   const handleUpdateCMS = (updated: CMSData) => {
     setCmsData(updated);
     saveCMSData(updated);
@@ -182,6 +223,16 @@ export default function App() {
             branding={cmsData.branding}
             onNavigate={handleNavigate}
             initialInterest={initialInterest}
+            onQuoteSubmitted={handleQuoteSubmitted}
+          />
+        )}
+
+        {currentPage === 'thank-you' && (
+          <ThankYouPage
+            branding={cmsData.branding}
+            submission={lastSubmission}
+            onNavigate={handleNavigate}
+            onOpenQuoteModal={() => handleOpenQuoteModal()}
           />
         )}
 
@@ -226,6 +277,7 @@ export default function App() {
           setIsWhatsAppChatbotOpen(false);
           setIsQuoteModalOpen(true);
         }}
+        onQuoteSubmitted={handleQuoteSubmitted}
       />
 
       {/* Itemized Free Quote Request Modal with Instant Email Dispatching */}
@@ -234,6 +286,7 @@ export default function App() {
         onClose={() => setIsQuoteModalOpen(false)}
         branding={cmsData.branding}
         initialService={quoteServiceInitial}
+        onQuoteSubmitted={handleQuoteSubmitted}
       />
 
       {/* Footer with branding, contacts, and legal policy pages */}
