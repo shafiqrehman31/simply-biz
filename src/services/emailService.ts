@@ -1,5 +1,13 @@
 import { Lead, SiteBranding, EmailLog, EmailSettings } from '../types';
 import { saveEmailLogToFirestore, subscribeToFirestoreEmailLogs } from './firebase';
+import {
+  generateProposalPdfBase64,
+  getProposalPdfFilename,
+  getProposalLineItems,
+  fetchCompanyProfileAttachment,
+  SIMPLY_BIZ_BUSINESS_CARD,
+  COMPANY_PROFILE_PDF_FILENAME,
+} from './pdfProposal';
 
 const EMAIL_STORAGE_KEY = 'simplybiz_sent_emails_v1';
 
@@ -7,6 +15,12 @@ export interface RealEmailDispatchResult {
   ok: boolean;
   status: EmailLog['status'];
   note: string;
+}
+
+export interface EmailAttachmentPayload {
+  filename: string;
+  contentBase64: string;
+  contentType: string;
 }
 
 export interface ServerSmtpStatus {
@@ -21,12 +35,31 @@ export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
     var recipients = Array.isArray(data.recipients) && data.recipients.length
       ? data.recipients.join(',')
       : Session.getActiveUser().getEmail();
-    MailApp.sendEmail({
+    var attachments = [];
+    if (Array.isArray(data.attachments)) {
+      for (var i = 0; i < data.attachments.length; i++) {
+        var att = data.attachments[i];
+        if (att && att.contentBase64 && att.filename) {
+          attachments.push(
+            Utilities.newBlob(
+              Utilities.base64Decode(att.contentBase64),
+              att.contentType || 'application/pdf',
+              att.filename
+            )
+          );
+        }
+      }
+    }
+    var mailOptions = {
       to: recipients,
-      replyTo: data.lead && data.lead.email ? data.lead.email : undefined,
+      replyTo: data.replyTo || (data.lead && data.lead.email ? data.lead.email : undefined),
       subject: data.subject || 'New Simply Biz Quote Request',
       htmlBody: data.htmlBody || 'New quote received.'
-    });
+    };
+    if (attachments.length > 0) {
+      mailOptions.attachments = attachments;
+    }
+    MailApp.sendEmail(mailOptions);
     return ContentService
       .createTextOutput(JSON.stringify({ success: true }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -69,8 +102,14 @@ export function parseNotificationEmails(raw?: string, fallback = 'info@simply-bi
 /**
  * Generates an official, beautifully styled Customer Confirmation HTML email.
  */
-export function generateCustomerEmail(lead: Lead, branding: SiteBranding): { subject: string; html: string } {
-  const subject = `Your UAE Business Setup Quote Request [Ref: ${lead.id}] - Simply Biz`;
+export function generateCustomerEmail(
+  lead: Lead,
+  branding: SiteBranding,
+  pdfFilename?: string
+): { subject: string; html: string } {
+  const subject = `Welcome to Simply Biz — Your Inquiry Confirmation & Company Profile [Ref: ${lead.id}]`;
+  const proposalFilename = pdfFilename || getProposalPdfFilename(lead);
+  const { totalAed } = getProposalLineItems(lead);
   const formattedDate = new Date(lead.createdAt || Date.now()).toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
@@ -90,26 +129,35 @@ export function generateCustomerEmail(lead: Lead, branding: SiteBranding): { sub
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f0f4f8; margin: 0; padding: 24px; color: #1e293b; }
     .container { max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0, 16, 107, 0.08); border: 1px solid #e2e8f0; }
-    .header { background: linear-gradient(135deg, #00106b 0%, #001f99 100%); padding: 36px 32px; text-align: center; color: #ffffff; }
+    .header { background: linear-gradient(135deg, #00106b 0%, #001f99 100%); padding: 36px 32px; text-align: center; color: #ffffff; border-bottom: 5px solid #f85508; }
     .logo-badge { display: inline-block; background: #ffffff; padding: 10px 24px; border-radius: 12px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
     .header h1 { margin: 12px 0 6px 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
     .header p { margin: 0; font-size: 13px; color: #cbd5e1; }
     .content { padding: 32px; }
-    .salutation { font-size: 17px; font-weight: 700; color: #00106b; margin-bottom: 16px; }
-    .intro { font-size: 14px; line-height: 1.6; color: #475569; margin-bottom: 24px; }
-    .ref-card { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #f85508; border-radius: 8px; padding: 14px 18px; margin-bottom: 24px; }
+    .salutation { font-size: 18px; font-weight: 800; color: #00106b; margin-bottom: 12px; }
+    .intro { font-size: 14px; line-height: 1.65; color: #475569; margin-bottom: 22px; }
+    .ref-card { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #f85508; border-radius: 8px; padding: 14px 18px; margin-bottom: 18px; }
     .ref-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; font-weight: 700; margin-bottom: 4px; }
     .ref-code { font-family: 'Courier New', monospace; font-size: 16px; font-weight: 800; color: #00106b; }
+    .pdf-box { background: #fff7f3; border: 1px solid #fed7aa; border-radius: 10px; padding: 14px 18px; margin-bottom: 22px; }
+    .pdf-title { font-size: 13px; font-weight: 800; color: #00106b; margin-bottom: 6px; }
+    .pdf-meta { font-size: 12px; color: #475569; margin: 0; line-height: 1.5; }
+    .card-box { background: #00106b; color: #ffffff; border-radius: 12px; padding: 20px 22px; margin-bottom: 24px; border-left: 5px solid #f85508; }
+    .card-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; color: #fdba74; font-weight: 800; margin-bottom: 6px; }
+    .card-name { font-size: 17px; font-weight: 800; color: #ffffff; margin: 0; }
+    .card-role { font-size: 12px; color: #cbd5e1; margin: 2px 0 12px 0; }
+    .card-links { font-size: 12px; color: #e2e8f0; line-height: 1.75; }
+    .card-links a { color: #ffffff; text-decoration: none; font-weight: 600; }
     .details-table { width: 100%; border-collapse: collapse; margin-bottom: 24px; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0; }
     .details-table th, .details-table td { padding: 12px 16px; text-align: left; font-size: 13px; }
     .details-table th { background: #00106b; color: #ffffff; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
     .details-table tr:nth-child(even) { background: #f8fafc; }
     .details-table td:first-child { font-weight: 600; color: #475569; width: 38%; }
     .details-table td:last-child { color: #00106b; font-weight: 700; }
-    .timeline-box { background: #fef3c7; border: 1px solid #fde68a; border-radius: 10px; padding: 16px; margin-bottom: 28px; }
-    .timeline-title { font-size: 13px; font-weight: 700; color: #92400e; margin-bottom: 6px; display: flex; align-items: center; }
+    .timeline-box { background: #fef3c7; border: 1px solid #fde68a; border-radius: 10px; padding: 16px; margin-bottom: 24px; }
+    .timeline-title { font-size: 13px; font-weight: 700; color: #92400e; margin-bottom: 6px; }
     .timeline-desc { font-size: 12px; color: #78350f; line-height: 1.5; margin: 0; }
-    .advisor-cta { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 28px; }
+    .advisor-cta { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px; }
     .advisor-cta h3 { margin: 0 0 6px 0; font-size: 15px; color: #166534; font-weight: 700; }
     .advisor-cta p { margin: 0 0 16px 0; font-size: 12px; color: #15803d; }
     .whatsapp-btn { display: inline-block; background-color: #25D366; color: #ffffff; text-decoration: none; padding: 11px 24px; border-radius: 10px; font-weight: 700; font-size: 13px; }
@@ -123,14 +171,14 @@ export function generateCustomerEmail(lead: Lead, branding: SiteBranding): { sub
       <div class="logo-badge">
         <strong style="color: #00106b; font-size: 18px; font-weight: 900; letter-spacing: -0.5px;">Simply<span style="color: #f85508;">Biz</span></strong>
       </div>
-      <h1>Quote Request Received</h1>
-      <p>Official Confirmation & Summary of Requested UAE Setup Services</p>
+      <h1>Welcome to Simply Biz</h1>
+      <p>UAE Business Setup &amp; Corporate Services • Company Profile &amp; Quote Confirmation</p>
     </div>
 
     <div class="content">
-      <div class="salutation">Dear ${escapeHtml(lead.name)},</div>
+      <div class="salutation">Welcome, ${escapeHtml(lead.name)}!</div>
       <p class="intro">
-        Thank you for choosing <strong>Simply Biz</strong> as your trusted UAE business formation partner. We have registered your request for an itemized setup quotation, and our corporate licensing team has begun assessing your preferred jurisdiction requirements.
+        Thank you for reaching out to <strong>Simply Biz</strong>. We help entrepreneurs, investors, and businesses set up smoothly in Dubai and across the United Arab Emirates — guiding you from choosing your ideal legal structure through to your trade licence, investor residence visas, and corporate bank account application.
       </p>
 
       <div class="ref-card">
@@ -139,10 +187,30 @@ export function generateCustomerEmail(lead: Lead, branding: SiteBranding): { sub
         <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Submitted: ${formattedDate}</div>
       </div>
 
+      <div class="pdf-box">
+        <div class="pdf-title">Attached Documents Included With This Email:</div>
+        <p class="pdf-meta">
+          1. <strong>${escapeHtml(COMPANY_PROFILE_PDF_FILENAME)}</strong> — Overview of our Company Formation, Free Zone &amp; Mainland Licensing, Residence Visas, and Corporate Banking Advisory.<br>
+          2. <strong>${escapeHtml(proposalFilename)}</strong> — Preliminary Itemized Cost Breakdown: <strong>AED ${totalAed.toLocaleString()}</strong> (Zero Hidden Fees).
+        </p>
+      </div>
+
+      <div class="card-box">
+        <div class="card-label">Your Dedicated Point of Contact</div>
+        <div class="card-name">${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.fullName)}</div>
+        <div class="card-role">${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.role)}</div>
+        <div class="card-links">
+          Phone / WhatsApp: <a href="${SIMPLY_BIZ_BUSINESS_CARD.phoneHref}">${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.phone)}</a><br>
+          Email: <a href="mailto:${SIMPLY_BIZ_BUSINESS_CARD.email}">${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.email)}</a><br>
+          Website: <a href="${SIMPLY_BIZ_BUSINESS_CARD.websiteUrl}">${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.website)}</a><br>
+          Office: ${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.address)}
+        </div>
+      </div>
+
       <table class="details-table">
         <thead>
           <tr>
-            <th colspan="2">Your Setup Specifications</th>
+            <th colspan="2">Your Submitted Setup Specifications</th>
           </tr>
         </thead>
         <tbody>
@@ -179,32 +247,32 @@ export function generateCustomerEmail(lead: Lead, branding: SiteBranding): { sub
       </table>
 
       <div class="timeline-box">
-        <div class="timeline-title">⏱️ Guaranteed 2-Hour Response Time</div>
+        <div class="timeline-title">Guaranteed 2-Hour Personal Response</div>
         <p class="timeline-desc">
-          A dedicated Senior Corporate Setup Consultant has been assigned to your file. They will prepare an itemized official quotation including all government license fees, establishment cards, medical fitness, and Emirates ID biometric VIP assistance.
+          Your Senior Account Manager will review your business activity and reply within 2 business hours with clear steps, required documents, and fixed authority fees before you apply.
         </p>
       </div>
 
       <div class="advisor-cta">
-        <h3>Need to speak with an advisor immediately?</h3>
-        <p>Our concierge team is available live on WhatsApp for expedited questions.</p>
-        <a class="whatsapp-btn" href="https://wa.me/${branding.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello Simply Biz, my quote reference is ${lead.id}. I would like to discuss my setup.`)}">
-          💬 Chat Live on WhatsApp (${branding.whatsappNumber})
+        <h3>Need to speak with your account manager right away?</h3>
+        <p>Connect directly with ${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.fullName)} on WhatsApp for immediate assistance.</p>
+        <a class="whatsapp-btn" href="https://wa.me/${SIMPLY_BIZ_BUSINESS_CARD.whatsappDigits}?text=${encodeURIComponent(`Hello ${SIMPLY_BIZ_BUSINESS_CARD.fullName}, my inquiry reference is ${lead.id}. I would like to discuss my UAE business setup.`)}">
+          Chat Live on WhatsApp (${SIMPLY_BIZ_BUSINESS_CARD.phone})
         </a>
       </div>
 
       <p style="font-size: 13px; color: #64748b; margin: 0; text-align: center;">
         Warm regards,<br>
-        <strong style="color: #00106b;">Simply Biz Corporate Advisory Team</strong><br>
-        <span style="font-size: 11px;">${branding.address || 'Regal Tower 14th floor 1501 Al Mustaqbal Street Business Bay Dubai'}</span>
+        <strong style="color: #00106b;">${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.fullName)} &amp; Simply Biz Advisory Team</strong><br>
+        <span style="font-size: 11px;">${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.address)}</span>
       </p>
     </div>
 
     <div class="footer">
       <div>Simply Biz Business Setup Services LLC</div>
-      <div>Direct Line: <a href="tel:${branding.sitePhone}">${branding.sitePhone}</a> | Email: <a href="mailto:${branding.siteEmail}">${branding.siteEmail}</a></div>
+      <div>Direct Line: <a href="${SIMPLY_BIZ_BUSINESS_CARD.phoneHref}">${SIMPLY_BIZ_BUSINESS_CARD.phone}</a> | Email: <a href="mailto:${branding.siteEmail || 'info@simply-biz.com'}">${branding.siteEmail || 'info@simply-biz.com'}</a></div>
       <div style="margin-top: 8px; font-size: 11px; color: #94a3b8;">
-        &copy; ${new Date().getFullYear()} Simply Biz. All rights reserved. Licensed by the Government of Dubai.
+        &copy; ${new Date().getFullYear()} Simply Biz. All rights reserved. ${SIMPLY_BIZ_BUSINESS_CARD.website}
       </div>
     </div>
   </div>
@@ -578,7 +646,9 @@ async function dispatchViaWebhook(
   lead: Lead,
   subject: string,
   htmlBody: string,
-  settings: EmailSettings
+  settings: EmailSettings,
+  attachments: EmailAttachmentPayload[] = [],
+  replyToOverride?: string
 ): Promise<RealEmailDispatchResult> {
   const url = settings.webhookUrl.trim();
   if (!url) {
@@ -607,9 +677,11 @@ async function dispatchViaWebhook(
         event: 'simplybiz_new_quote',
         recipients,
         fromName: settings.fromName || 'Simply Biz Quote Desk',
+        replyTo: replyToOverride || lead.email,
         subject,
         lead,
         htmlBody,
+        attachments,
         sentAt: new Date().toISOString(),
       }),
     });
@@ -625,12 +697,13 @@ async function dispatchViaWebhook(
           };
         }
       }
+      const attNote = attachments.length > 0 ? ` with PDF attachment (${attachments[0].filename})` : '';
       return {
         ok: true,
         status: 'Delivered',
         note: isGoogleAppsScript
-          ? `Sent directly via your Gmail / Google Apps Script to ${recipients.join(', ')}.`
-          : `Forwarded quote JSON to webhook for ${recipients.join(', ')}.`,
+          ? `Sent directly via Gmail / Google Apps Script to ${recipients.join(', ')}${attNote}.`
+          : `Forwarded quote JSON to webhook for ${recipients.join(', ')}${attNote}.`,
       };
     }
 
@@ -653,7 +726,11 @@ async function dispatchViaServerSmtp(
   lead: Lead,
   subject: string,
   htmlBody: string,
-  settings: EmailSettings
+  settings: EmailSettings,
+  attachments: EmailAttachmentPayload[] = [],
+  replyToOverride?: string,
+  attachCompanyProfile = false,
+  attachGuidePdf = false
 ): Promise<RealEmailDispatchResult> {
   try {
     const response = await fetch('/api/email/send', {
@@ -664,10 +741,13 @@ async function dispatchViaServerSmtp(
       body: JSON.stringify({
         to: recipients,
         fromName: settings.fromName || 'Simply Biz Quote Desk',
-        replyTo: lead.email,
+        replyTo: replyToOverride || lead.email,
         subject,
         html: htmlBody,
-        text: `New Quote Request from ${lead.name} (${lead.email}, ${lead.phone}) - ${lead.jurisdiction}, ${lead.visasNeeded} Visas.`,
+        text: `Welcome to Simply Biz! Your inquiry reference is ${lead.id}. Simply Biz Company Profile & Proposal PDF are attached. Senior Account Manager: ${SIMPLY_BIZ_BUSINESS_CARD.fullName} (${SIMPLY_BIZ_BUSINESS_CARD.phone}, ${SIMPLY_BIZ_BUSINESS_CARD.email}).`,
+        attachments,
+        attachCompanyProfile,
+        attachGuidePdf,
       }),
     });
 
@@ -682,10 +762,15 @@ async function dispatchViaServerSmtp(
 
     const data = await response.json().catch(() => ({}));
     if (response.ok && data?.success) {
+      const attNames = attachments.map((a) => a.filename);
+      if (attachCompanyProfile && !attNames.includes(COMPANY_PROFILE_PDF_FILENAME)) {
+        attNames.unshift(COMPANY_PROFILE_PDF_FILENAME);
+      }
+      const attNote = attNames.length > 0 ? ` with attachments (${attNames.join(', ')})` : '';
       return {
         ok: true,
         status: 'Delivered',
-        note: `Sent directly via Server Gmail/SMTP to ${recipients.join(', ')}.`,
+        note: `Sent via Server SMTP to ${recipients.join(', ')}${attNote}.`,
       };
     }
 
@@ -708,12 +793,13 @@ async function executeExternalEmailDelivery(
   lead: Lead,
   subject: string,
   htmlBody: string,
-  settings?: EmailSettings
+  settings?: EmailSettings,
+  attachments: EmailAttachmentPayload[] = []
 ): Promise<RealEmailDispatchResult> {
   const provider = settings?.deliveryProvider || 'formsubmit';
 
   if (provider === 'server_smtp' && settings) {
-    return dispatchViaServerSmtp(recipients, lead, subject, htmlBody, settings);
+    return dispatchViaServerSmtp(recipients, lead, subject, htmlBody, settings, attachments);
   }
   if (provider === 'web3forms' && settings) {
     return dispatchViaWeb3Forms(recipients, lead, subject, settings);
@@ -729,7 +815,7 @@ async function executeExternalEmailDelivery(
     );
   }
   if ((provider === 'webhook' || provider === 'google_apps_script') && settings) {
-    return dispatchViaWebhook(recipients, lead, subject, htmlBody, settings);
+    return dispatchViaWebhook(recipients, lead, subject, htmlBody, settings, attachments);
   }
   return dispatchViaFormSubmit(recipients, lead, subject, settings);
 }
@@ -754,7 +840,7 @@ function persistEmailLogs(leadId: string, logs: EmailLog[]): void {
 }
 
 /**
- * Dispatches Quote Notification & Customer Confirmation records whenever a quote form is submitted.
+ * Dispatches Quote Notification & Welcome Customer Confirmation (with Simply Biz Company Profile.pdf + itemized PDF proposal) whenever a quote form is submitted.
  */
 export async function sendQuoteEmails(
   lead: Lead,
@@ -769,8 +855,36 @@ export async function sendQuoteEmails(
   const subjectPrefix = emailSettings?.subjectPrefix || '[Simply Biz Quote]';
   const fromName = emailSettings?.fromName || 'Simply Biz Quote Desk';
 
-  const customerEmail = generateCustomerEmail(lead, branding);
+  const pdfFilename = getProposalPdfFilename(lead);
+  let proposalAttachment: EmailAttachmentPayload | null = null;
+  try {
+    const contentBase64 = generateProposalPdfBase64(lead, branding);
+    proposalAttachment = {
+      filename: pdfFilename,
+      contentBase64,
+      contentType: 'application/pdf',
+    };
+  } catch (pdfErr) {
+    console.error('Failed generating PDF proposal attachment:', pdfErr);
+  }
+
+  let companyProfileAttachment: EmailAttachmentPayload | null = null;
+  try {
+    companyProfileAttachment = await fetchCompanyProfileAttachment(branding);
+  } catch (profileErr) {
+    console.error('Failed loading Company Profile PDF attachment:', profileErr);
+  }
+
+  const adminAttachments = proposalAttachment ? [proposalAttachment] : [];
+  const customerAttachments: EmailAttachmentPayload[] = [];
+  if (companyProfileAttachment) customerAttachments.push(companyProfileAttachment);
+  if (proposalAttachment) customerAttachments.push(proposalAttachment);
+
+  const customerEmail = generateCustomerEmail(lead, branding, pdfFilename);
   const adminEmail = generateAdminEmail(lead, branding, recipientSummary, subjectPrefix);
+
+  const smtpStatus = await checkServerSmtpStatus().catch(() => ({ configured: false }));
+  const provider = emailSettings?.deliveryProvider || 'formsubmit';
 
   let adminDeliveryResult: RealEmailDispatchResult = {
     ok: false,
@@ -784,29 +898,78 @@ export async function sendQuoteEmails(
       lead,
       adminEmail.subject,
       adminEmail.html,
-      emailSettings
+      emailSettings,
+      adminAttachments
     );
   }
 
   let customerDeliveryStatus: EmailLog['status'] = 'Sent';
-  let customerDeliveryNote =
-    'Confirmation summary displayed on screen and logged in Cloud Database.';
+  let customerDeliveryNote = `Welcome email with ${COMPANY_PROFILE_PDF_FILENAME} and ${pdfFilename} generated on Thank You page.`;
 
-  if (
-    emailSettings?.enabled !== false &&
-    emailSettings?.deliveryProvider === 'emailjs' &&
-    emailSettings?.emailjsCustomerTemplateId?.trim()
-  ) {
-    const custRes = await dispatchViaEmailJS(
-      lead.email,
-      emailSettings.emailjsCustomerTemplateId.trim(),
-      lead,
-      customerEmail.subject,
-      customerEmail.html,
-      emailSettings
-    );
-    customerDeliveryStatus = custRes.status;
-    customerDeliveryNote = custRes.note;
+  if (emailSettings?.enabled !== false && lead.email) {
+    const replyToSupport = branding.siteEmail || recipientList[0] || 'info@simply-biz.com';
+
+    if (provider === 'server_smtp' && emailSettings) {
+      const custRes = await dispatchViaServerSmtp(
+        [lead.email],
+        lead,
+        customerEmail.subject,
+        customerEmail.html,
+        emailSettings,
+        customerAttachments,
+        replyToSupport,
+        true,
+        false
+      );
+      customerDeliveryStatus = custRes.status;
+      customerDeliveryNote = custRes.note;
+    } else if (
+      (provider === 'google_apps_script' || provider === 'webhook') &&
+      emailSettings?.webhookUrl?.trim()
+    ) {
+      const custRes = await dispatchViaWebhook(
+        [lead.email],
+        lead,
+        customerEmail.subject,
+        customerEmail.html,
+        emailSettings,
+        customerAttachments,
+        replyToSupport
+      );
+      customerDeliveryStatus = custRes.status;
+      customerDeliveryNote = custRes.note;
+    } else if (smtpStatus.configured && emailSettings) {
+      const custRes = await dispatchViaServerSmtp(
+        [lead.email],
+        lead,
+        customerEmail.subject,
+        customerEmail.html,
+        emailSettings,
+        customerAttachments,
+        replyToSupport,
+        true,
+        false
+      );
+      customerDeliveryStatus = custRes.status;
+      customerDeliveryNote = custRes.note;
+    } else if (
+      provider === 'emailjs' &&
+      emailSettings?.emailjsCustomerTemplateId?.trim()
+    ) {
+      const custRes = await dispatchViaEmailJS(
+        lead.email,
+        emailSettings.emailjsCustomerTemplateId.trim(),
+        lead,
+        customerEmail.subject,
+        customerEmail.html,
+        emailSettings
+      );
+      customerDeliveryStatus = custRes.status;
+      customerDeliveryNote = custRes.note;
+    } else {
+      customerDeliveryStatus = 'Sent';
+      customerDeliveryNote = `Welcome message with ${COMPANY_PROFILE_PDF_FILENAME} & ${pdfFilename} ready on your Thank You page. Enable Server SMTP or Google Apps Script in Admin -> Email Settings to attach & deliver directly to client inboxes.`;
+    }
   }
 
   const now = new Date().toISOString();
