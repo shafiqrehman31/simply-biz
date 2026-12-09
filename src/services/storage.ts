@@ -50,7 +50,7 @@ export const DEFAULT_BRANDING: SiteBranding = {
   tagline: 'UAE Business Setup & Investor Residence Visas',
   siteEmail: 'info@simply-biz.com',
   sitePhone: '+971 4 582 9100',
-  whatsappNumber: '+971 52 710 4488',
+  whatsappNumber: '+971 52 732 9994',
   address: 'Regal Tower 14th floor 1501 Al Mustaqbal Street Business Bay Dubai',
   logoUrl: APP_IMAGES.logoPng,
   logoWhiteUrl: APP_IMAGES.logoWhite,
@@ -514,10 +514,16 @@ export function getCMSData(): CMSData {
         !data.branding.address || data.branding.address === legacyAddress
           ? DEFAULT_BRANDING.address
           : data.branding.address;
+      const cleanWaDigits = (data.branding.whatsappNumber || '').replace(/[^0-9]/g, '');
+      const normalizedWhatsapp =
+        !cleanWaDigits || cleanWaDigits === '971527104488'
+          ? DEFAULT_BRANDING.whatsappNumber
+          : data.branding.whatsappNumber;
       data.branding = {
         ...DEFAULT_BRANDING,
         ...data.branding,
         address: normalizedAddress,
+        whatsappNumber: normalizedWhatsapp,
         logoUrl: isValidAssetUrl(data.branding.logoUrl) ? data.branding.logoUrl : APP_IMAGES.logoPng,
         logoWhiteUrl: isValidAssetUrl(data.branding.logoWhiteUrl) ? data.branding.logoWhiteUrl : APP_IMAGES.logoWhite,
         faviconUrl: isValidAssetUrl(data.branding.faviconUrl) ? data.branding.faviconUrl : APP_IMAGES.logoPng,
@@ -896,14 +902,21 @@ export function subscribeToPublicCMS(callback: (patch: Partial<CMSData>) => void
     const cms = getCMSData();
     const legacyAddress = 'Level 28, Marina Plaza, Dubai Marina & Downtown Business Bay, Dubai, UAE';
     const nextBranding = patch.branding
-      ? {
-          ...DEFAULT_BRANDING,
-          ...patch.branding,
-          address:
-            !patch.branding.address || patch.branding.address === legacyAddress
-              ? DEFAULT_BRANDING.address
-              : patch.branding.address,
-        }
+      ? (() => {
+          const cleanWaDigits = (patch.branding.whatsappNumber || '').replace(/[^0-9]/g, '');
+          return {
+            ...DEFAULT_BRANDING,
+            ...patch.branding,
+            address:
+              !patch.branding.address || patch.branding.address === legacyAddress
+                ? DEFAULT_BRANDING.address
+                : patch.branding.address,
+            whatsappNumber:
+              !cleanWaDigits || cleanWaDigits === '971527104488'
+                ? DEFAULT_BRANDING.whatsappNumber
+                : patch.branding.whatsappNumber,
+          };
+        })()
       : cms.branding;
     const merged: CMSData = {
       ...cms,

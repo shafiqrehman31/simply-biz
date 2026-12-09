@@ -1025,7 +1025,7 @@ export async function sendTestEmail(
     id: `test-quote-${Date.now().toString().slice(-4)}`,
     name: customLeadData?.name || 'Alexander Vance (Test Prospect)',
     email: 'prospect.test@simply-biz.com',
-    phone: customLeadData?.phone || '+971 52 710 4488',
+    phone: customLeadData?.phone || '+971 52 732 9994',
     company: customLeadData?.company || 'Vance Global Enterprise LLC',
     jurisdiction: customLeadData?.jurisdiction || 'Mainland',
     activityType: customLeadData?.activityType || 'Management Consulting & Commercial Trade',

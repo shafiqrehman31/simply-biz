@@ -143,7 +143,7 @@
                 if (onOpenWhatsAppChatbot) {
                   onOpenWhatsAppChatbot();
                 } else {
-                  window.open(`https://wa.me/${cmsData.branding.whatsappNumber.replace(/[^0-9]/g, '') || '971527104488'}`, '_blank');
+                  window.open(`https://wa.me/${cmsData.branding.whatsappNumber.replace(/[^0-9]/g, '') || '971527329994'}`, '_blank');
                 }
               }}
               className="w-full sm:w-auto px-6 py-3 rounded-xl text-xs font-bold bg-[#00106b] hover:bg-[#001894] text-white flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer whitespace-nowrap hover:scale-102 shrink-0 border border-white/40"
@@ -460,7 +460,7 @@
                   if (onOpenWhatsAppChatbot) {
                     onOpenWhatsAppChatbot();
                   } else {
-                    window.open(`https://wa.me/${cmsData.branding.whatsappNumber.replace(/[^0-9]/g, '') || '971527104488'}`, '_blank');
+                    window.open(`https://wa.me/${cmsData.branding.whatsappNumber.replace(/[^0-9]/g, '') || '971527329994'}`, '_blank');
                   }
                 }}
                 className="w-full sm:w-auto px-5 py-3.5 rounded-xl font-bold text-sm bg-[#00106b] hover:bg-[#001894] text-white flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer whitespace-nowrap"

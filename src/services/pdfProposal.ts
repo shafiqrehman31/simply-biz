@@ -382,7 +382,7 @@ export function generateProposalPdfBytes(lead: Lead, branding: SiteBranding): Ui
     0.95
   );
   drawText(
-    `Tel: ${branding.sitePhone || '+971 4 582 9100'}   |   WhatsApp: ${branding.whatsappNumber || '+971 52 710 4488'}   |   Email: ${branding.siteEmail || 'info@simply-biz.com'}`,
+    `Tel: ${branding.sitePhone || '+971 4 582 9100'}   |   WhatsApp: ${branding.whatsappNumber || '+971 52 732 9994'}   |   Email: ${branding.siteEmail || 'info@simply-biz.com'}`,
     margin,
     19,
     'F1',
@@ -494,7 +494,7 @@ export function downloadFooterProposalPdf(branding: SiteBranding): void {
     id: 'SB-PROPOSAL',
     name: 'Valued Founder',
     email: branding.siteEmail || 'info@simply-biz.com',
-    phone: branding.whatsappNumber || '+971 52 710 4488',
+    phone: branding.whatsappNumber || '+971 52 732 9994',
     company: 'New UAE Enterprise',
     jurisdiction: 'Free Zone',
     activityType: 'Corporate / Consulting / Commercial',
@@ -665,7 +665,7 @@ export function generateUaeGuidePdfBytes(branding: SiteBranding): Uint8Array {
     0.96
   );
   drawText(
-    `Tel: ${branding.sitePhone || '+971 4 582 9100'}   |   WhatsApp: ${branding.whatsappNumber || '+971 52 710 4488'}   |   Email: ${branding.siteEmail || 'info@simply-biz.com'}`,
+    `Tel: ${branding.sitePhone || '+971 4 582 9100'}   |   WhatsApp: ${branding.whatsappNumber || '+971 52 732 9994'}   |   Email: ${branding.siteEmail || 'info@simply-biz.com'}`,
     margin,
     19,
     'F1',

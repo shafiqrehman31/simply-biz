@@ -36,7 +36,7 @@ export const FloatingActions: React.FC<FloatingActionsProps> = ({
   };
 
   const cleanPhone = branding.whatsappNumber.replace(/[^0-9]/g, '');
-  const whatsappUrl = `https://wa.me/${cleanPhone || '971527104488'}?text=${encodeURIComponent(
+  const whatsappUrl = `https://wa.me/${cleanPhone || '971527329994'}?text=${encodeURIComponent(
     'Hello Simply Biz Team, I would like to inquire about UAE company setup, free zone packages, and investor residence visas.'
   )}`;
 
