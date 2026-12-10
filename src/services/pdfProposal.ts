@@ -500,7 +500,7 @@ export function downloadFooterProposalPdf(branding: SiteBranding): void {
     activityType: 'Corporate / Consulting / Commercial',
     visasNeeded: 1,
     message: 'Standard official UAE business formation itemized proposal with 0 hidden fees.',
-    budget: 'AED 15,000 - 30,000',
+    budget: 'AED 5,999 - 9,999',
     status: 'New',
     pipedriveStatus: 'pending',
     createdAt: new Date().toISOString(),
@@ -807,8 +807,10 @@ export const SIMPLY_BIZ_COMPANY_PROFILE = {
 } as const;
 
 async function fetchValidStaticPdfBytes(url: string): Promise<Uint8Array | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const res = await fetch(url, { cache: 'no-store' });
+    const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
     if (!res.ok) return null;
     const buf = await res.arrayBuffer();
     const bytes = new Uint8Array(buf);
@@ -819,7 +821,9 @@ async function fetchValidStaticPdfBytes(url: string): Promise<Uint8Array | null>
       }
     }
   } catch {
-    // ignore fetch failure and use generated fallback
+    // ignore fetch failure or timeout and use generated fallback
+  } finally {
+    clearTimeout(timer);
   }
   return null;
 }

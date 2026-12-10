@@ -33,7 +33,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
   const [jurisdiction, setJurisdiction] = useState<JurisdictionType>('Undecided');
   const [activityType, setActivityType] = useState('Consulting & Tech');
   const [visasNeeded, setVisasNeeded] = useState<number>(1);
-  const [budget, setBudget] = useState('AED 15,000 - 30,000');
+  const [budget, setBudget] = useState('AED 5,999 - 9,999');
   const [message, setMessage] = useState(
     initialService ? `Inquiring about ${initialService} package and residence visas.` : ''
   );
@@ -108,11 +108,10 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
       setCompany('');
       setMessage('');
 
-      window.dispatchEvent(new CustomEvent('simplybiz_quote_submitted', { detail: summary }));
-
       if (onQuoteSubmitted) {
         onQuoteSubmitted(summary);
       } else {
+        window.dispatchEvent(new CustomEvent('simplybiz_quote_submitted', { detail: summary }));
         onClose();
         window.location.hash = 'thank-you';
       }
@@ -297,10 +296,11 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
                     onChange={(e) => setBudget(e.target.value)}
                     className="w-full neo-inset rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none"
                   >
-                    <option value="Under AED 15,000">Under AED 15,000</option>
-                    <option value="AED 15,000 - 30,000">AED 15,000 - 30,000</option>
-                    <option value="AED 30,000 - 60,000">AED 30,000 - 60,000</option>
-                    <option value="AED 60,000+">AED 60,000+ (Full Mainland & Office)</option>
+                    <option value="AED 5,999 - 9,999">AED 5,999 - 9,999 (Starter Free Zone)</option>
+                    <option value="AED 9,999 - 14,500">AED 9,999 - 14,500 (Free Zone + Visa / Mainland)</option>
+                    <option value="AED 14,500 - 30,000">AED 14,500 - 30,000 (Mainland LLC / Multi-Visa)</option>
+                    <option value="AED 30,000 - 60,000">AED 30,000 - 60,000 (Corporate &amp; Dedicated Office)</option>
+                    <option value="AED 60,000+">AED 60,000+ (Enterprise Setup &amp; Private Office)</option>
                   </select>
                 </div>
               </div>
