@@ -5,18 +5,20 @@ import {
   getProposalPdfFilename,
 } from './pdfProposal';
 
-const EMAIL_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/Simply-Biz-Logo-png_ca8d7e32.png';
+const EMAIL_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/simply-biz-email-logo.png';
 const EMAIL_WHATSAPP_DISPLAY = '+971 52 732 9994';
 const EMAIL_WHATSAPP_DIGITS = '971527329994';
 const EMAIL_OFFICE_ADDRESS = 'Regal Tower, 14th Floor, 1501, Al Mustaqbal Street, Business Bay, Dubai';
 
 function resolveEmailLogoUrl(branding?: SiteBranding): string {
   const raw = branding?.logoUrl?.trim();
-  if (raw && /^https?:\/\//i.test(raw)) {
-    return raw;
-  }
-  if (raw && raw.startsWith('/')) {
-    return `https://www.simply-biz.com${raw}`;
+  if (raw && !raw.includes('Simply-Biz-Logo-png_ca8d7e32.png')) {
+    if (/^https?:\/\//i.test(raw)) {
+      return raw;
+    }
+    if (raw.startsWith('/')) {
+      return `https://www.simply-biz.com${raw}`;
+    }
   }
   return EMAIL_LOGO_URL;
 }
@@ -156,11 +158,11 @@ export function generateCustomerEmail(
 </head>
 <body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(0, 16, 107, 0.08);">
-    <!-- White Header with Simply Biz Logo (2x Doubled) & Orange Accent Divider -->
+    <!-- White Header with Tightly-Cropped Simply Biz Logo & Orange Accent Divider -->
     <tr>
-      <td style="background-color: #ffffff; padding: 24px 32px; border-bottom: 2px solid #f85508;">
+      <td style="background-color: #ffffff; padding: 14px 32px; border-bottom: 2px solid #f85508;">
         <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-          <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="124" style="display: block; height: 124px; width: auto; max-width: 380px; border: 0;" />
+          <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="96" style="display: block; height: 96px; width: auto; max-width: 240px; border: 0;" />
         </a>
       </td>
     </tr>
@@ -339,7 +341,7 @@ export function generateAdminEmail(
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f0f4f8; margin: 0; padding: 24px; color: #1e293b; }
     .container { max-width: 640px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0, 16, 107, 0.12); border: 2px solid #00106b; }
-    .logo-bar { background: #ffffff; padding: 20px 32px; border-bottom: 2px solid #f85508; }
+    .logo-bar { background: #ffffff; padding: 14px 32px; border-bottom: 2px solid #f85508; }
     .header { background: #00106b; padding: 24px 32px; color: #ffffff; }
     .badge { display: inline-block; background: #f85508; color: #ffffff; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
     .header h1 { margin: 4px 0 0 0; font-size: 20px; font-weight: 800; }
@@ -365,7 +367,7 @@ export function generateAdminEmail(
   <div class="container">
     <div class="logo-bar">
       <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="112" style="display: block; height: 112px; width: auto; max-width: 360px; border: 0;" />
+        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="88" style="display: block; height: 88px; width: auto; max-width: 220px; border: 0;" />
       </a>
     </div>
     <div class="header">
