@@ -159,15 +159,40 @@ export function generateCustomerEmail(
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(subject)}</title>
+  <style>
+    .footer-white a, .footer-white span, .footer-white a[x-apple-data-detectors] { color: #ffffff !important; text-decoration: none !important; }
+  </style>
 </head>
 <body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(0, 16, 107, 0.08);">
-    <!-- White Header with Tightly-Cropped Simply Biz Logo & Orange Accent Divider -->
+    <!-- White Header with Simply Biz Logo (Left) + Call Now & WhatsApp Buttons (Right) -->
     <tr>
-      <td style="background-color: #ffffff; padding: 14px 32px; border-bottom: 2px solid #f85508;">
-        <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-          <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="96" style="display: block; height: 96px; width: auto; max-width: 240px; border: 0;" />
-        </a>
+      <td style="background-color: #ffffff; padding: 14px 28px; border-bottom: 2px solid #f85508;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+          <tr>
+            <td align="left" style="vertical-align: middle;">
+              <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
+                <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="96" style="display: block; height: 96px; width: auto; max-width: 220px; border: 0;" />
+              </a>
+            </td>
+            <td align="right" style="vertical-align: middle; white-space: nowrap;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table;">
+                <tr>
+                  <td style="padding-right: 8px;">
+                    <a href="tel:+${EMAIL_WHATSAPP_DIGITS}" style="display: inline-block; background-color: #00106b; color: #ffffff; text-decoration: none; padding: 10px 15px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
+                      Call Now
+                    </a>
+                  </td>
+                  <td>
+                    <a href="${whatsappUrl}" target="_blank" style="display: inline-block; background-color: #25D366; color: #ffffff; text-decoration: none; padding: 10px 15px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
+                      WhatsApp
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
       </td>
     </tr>
 
@@ -283,7 +308,7 @@ export function generateCustomerEmail(
 
     <!-- Navy Corporate Footer -->
     <tr>
-      <td style="background-color: #00106b; padding: 24px 28px; color: #ffffff;">
+      <td class="footer-white" style="background-color: #00106b; padding: 24px 28px; color: #ffffff;">
         <div style="font-size: 13px; font-weight: 800; color: #ffffff; margin: 0 0 12px 0;">
           Simply Biz &mdash; UAE Business Setup &amp; Corporate Services
         </div>
@@ -308,7 +333,7 @@ export function generateCustomerEmail(
           </tr>
           <tr>
             <td style="width: 92px; color: #f85508; font-weight: 700; padding: 2px 0; vertical-align: top;">Address:</td>
-            <td style="color: #e2e8f0; padding: 2px 0;">${EMAIL_OFFICE_ADDRESS}</td>
+            <td style="color: #ffffff; padding: 2px 0;"><span style="color: #ffffff; text-decoration: none;">${EMAIL_OFFICE_ADDRESS}</span></td>
           </tr>
         </table>
       </td>
@@ -370,9 +395,31 @@ export function generateAdminEmail(
 <body>
   <div class="container">
     <div class="logo-bar">
-      <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="88" style="display: block; height: 88px; width: auto; max-width: 220px; border: 0;" />
-      </a>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+        <tr>
+          <td align="left" style="vertical-align: middle;">
+            <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
+              <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="88" style="display: block; height: 88px; width: auto; max-width: 220px; border: 0;" />
+            </a>
+          </td>
+          <td align="right" style="vertical-align: middle; white-space: nowrap;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table;">
+              <tr>
+                <td style="padding-right: 8px;">
+                  <a href="tel:${lead.phone}" style="display: inline-block; background-color: #00106b; color: #ffffff; text-decoration: none; padding: 10px 14px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
+                    Call Lead
+                  </a>
+                </td>
+                <td>
+                  <a href="https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hello ${lead.name}, thank you for requesting a quote from Simply Biz UAE. I am following up on your request #${lead.id}.`)}" target="_blank" style="display: inline-block; background-color: #25D366; color: #ffffff; text-decoration: none; padding: 10px 14px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
+                    WhatsApp
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
     </div>
     <div class="header">
       <span class="badge">New Lead Notification</span>
