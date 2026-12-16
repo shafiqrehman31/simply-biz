@@ -25,8 +25,12 @@ export interface EmailAttachmentPayload {
 
 export interface ServerSmtpStatus {
   configured: boolean;
+  provider?: string;
+  smtpConfigured?: boolean;
+  resendConfigured?: boolean;
   smtpHost?: string;
   smtpUser?: string;
+  adminLeadEmail?: string;
 }
 
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
@@ -757,16 +761,57 @@ async function dispatchViaWebhook(
   }
 }
 
+function buildCustomerWelcomeText(lead: Lead): string {
+  return [
+    `Welcome, ${lead.name}!`,
+    ``,
+    `Thank you for sharing your details with us. Your dedicated Senior Account Manager, Mr. ${SIMPLY_BIZ_BUSINESS_CARD.fullName}, is reviewing your information and will reach out to you soon to discuss the next steps.`,
+    ``,
+    `Inquiry Reference: ${lead.id}`,
+    `Jurisdiction: ${lead.jurisdiction}`,
+    `Business Activity: ${lead.activityType || 'Business Setup'}`,
+    ``,
+    `Attached: Simply Biz Company Profile PDF (${COMPANY_PROFILE_PDF_FILENAME}).`,
+    ``,
+    `Contact Simply Biz:`,
+    `${SIMPLY_BIZ_BUSINESS_CARD.fullName} — ${SIMPLY_BIZ_BUSINESS_CARD.role}`,
+    `Phone / WhatsApp: ${SIMPLY_BIZ_BUSINESS_CARD.phone}`,
+    `Email: ${SIMPLY_BIZ_BUSINESS_CARD.email} | info@simply-biz.com`,
+    `Website: ${SIMPLY_BIZ_BUSINESS_CARD.website}`,
+    `Office: ${SIMPLY_BIZ_BUSINESS_CARD.address}`,
+  ].join('\n');
+}
+
+function buildAdminLeadText(lead: Lead): string {
+  return [
+    `New Lead Notification — Simply Biz (${lead.id})`,
+    ``,
+    `Name: ${lead.name}`,
+    `Email: ${lead.email}`,
+    `Phone / WhatsApp: ${lead.phone}`,
+    `Company: ${lead.company || 'Not Specified'}`,
+    `Jurisdiction: ${lead.jurisdiction}`,
+    `Business Activity: ${lead.activityType || 'Not Specified'}`,
+    `Visas Needed: ${lead.visasNeeded}`,
+    `Budget: ${lead.budget || 'Tailored Proposal'}`,
+    lead.formLabel ? `Form Source: ${lead.formLabel}` : '',
+    lead.message ? `Message: ${lead.message}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 async function dispatchViaServerSmtp(
   recipients: string[],
   lead: Lead,
   subject: string,
   htmlBody: string,
-  settings: EmailSettings,
+  settings?: EmailSettings,
   attachments: EmailAttachmentPayload[] = [],
   replyToOverride?: string,
   attachCompanyProfile = false,
-  attachGuidePdf = false
+  attachGuidePdf = false,
+  plainTextOverride?: string
 ): Promise<RealEmailDispatchResult> {
   try {
     const response = await fetchWithTimeout(
@@ -778,34 +823,17 @@ async function dispatchViaServerSmtp(
         },
         body: JSON.stringify({
           to: recipients,
-          fromName: settings.fromName || 'Simply Biz Quote Desk',
+          fromName: settings?.fromName || 'Simply Biz Quote Desk',
           replyTo: replyToOverride || lead.email,
           subject,
           html: htmlBody,
-          text: [
-            `Welcome, ${lead.name}!`,
-            ``,
-            `Thank you for sharing your details with us. Your dedicated Senior Account Manager, Mr. ${SIMPLY_BIZ_BUSINESS_CARD.fullName}, is reviewing your information and will reach out to you soon to discuss the next steps.`,
-            ``,
-            `Inquiry Reference: ${lead.id}`,
-            `Jurisdiction: ${lead.jurisdiction}`,
-            `Business Activity: ${lead.activityType || 'Business Setup'}`,
-            ``,
-            `Attached: Simply Biz Company Profile PDF (${COMPANY_PROFILE_PDF_FILENAME}).`,
-            ``,
-            `Contact Simply Biz:`,
-            `${SIMPLY_BIZ_BUSINESS_CARD.fullName} — ${SIMPLY_BIZ_BUSINESS_CARD.role}`,
-            `Phone / WhatsApp: ${SIMPLY_BIZ_BUSINESS_CARD.phone}`,
-            `Email: ${SIMPLY_BIZ_BUSINESS_CARD.email} | info@simply-biz.com`,
-            `Website: ${SIMPLY_BIZ_BUSINESS_CARD.website}`,
-            `Office: ${SIMPLY_BIZ_BUSINESS_CARD.address}`,
-          ].join('\n'),
+          text: plainTextOverride || buildCustomerWelcomeText(lead),
           attachments,
           attachCompanyProfile,
           attachGuidePdf,
         }),
       },
-      9000
+      12000
     );
 
     const ct = response.headers.get('content-type') || '';
@@ -825,10 +853,13 @@ async function dispatchViaServerSmtp(
       }
       const attNote = attNames.length > 0 ? ` with attachments (${attNames.join(', ')})` : '';
       const engineLabel = data?.provider === 'resend' ? 'Resend API' : 'Server SMTP';
+      const fallbackInfo = data?.fallbackFromSmtpError
+        ? ' (auto-switched after SMTP fallback)'
+        : '';
       return {
         ok: true,
         status: 'Delivered',
-        note: `Sent via ${engineLabel} to ${recipients.join(', ')}${attNote}.`,
+        note: `Sent via ${engineLabel}${fallbackInfo} to ${recipients.join(', ')}${attNote}.`,
       };
     }
 
@@ -853,12 +884,24 @@ async function executeExternalEmailDelivery(
   htmlBody: string,
   settings?: EmailSettings,
   attachments: EmailAttachmentPayload[] = [],
-  smtpConfigured = false
+  smtpConfigured = false,
+  plainTextOverride?: string
 ): Promise<RealEmailDispatchResult> {
   const provider = settings?.deliveryProvider || 'formsubmit';
 
-  if (provider === 'server_smtp' && settings) {
-    return dispatchViaServerSmtp(recipients, lead, subject, htmlBody, settings, attachments);
+  if (provider === 'server_smtp') {
+    return dispatchViaServerSmtp(
+      recipients,
+      lead,
+      subject,
+      htmlBody,
+      settings,
+      attachments,
+      lead.email,
+      false,
+      false,
+      plainTextOverride || buildAdminLeadText(lead)
+    );
   }
   if (provider === 'web3forms' && settings) {
     return dispatchViaWeb3Forms(recipients, lead, subject, settings);
@@ -876,8 +919,19 @@ async function executeExternalEmailDelivery(
   if ((provider === 'webhook' || provider === 'google_apps_script') && settings) {
     return dispatchViaWebhook(recipients, lead, subject, htmlBody, settings, attachments);
   }
-  if (smtpConfigured && settings) {
-    return dispatchViaServerSmtp(recipients, lead, subject, htmlBody, settings, attachments);
+  if (smtpConfigured) {
+    return dispatchViaServerSmtp(
+      recipients,
+      lead,
+      subject,
+      htmlBody,
+      settings,
+      attachments,
+      lead.email,
+      false,
+      false,
+      plainTextOverride || buildAdminLeadText(lead)
+    );
   }
   return dispatchViaFormSubmit(recipients, lead, subject, settings);
 }
@@ -909,9 +963,19 @@ export async function sendQuoteEmails(
   branding: SiteBranding,
   emailSettings?: EmailSettings
 ): Promise<EmailLog[]> {
+  const smtpStatus = await checkServerSmtpStatus().catch(
+    (): ServerSmtpStatus => ({ configured: false })
+  );
+  const configuredAdminEmail = smtpStatus.adminLeadEmail?.trim();
+  const rawNotificationEmails =
+    (!emailSettings?.notificationEmails ||
+      emailSettings.notificationEmails.trim() === 'info@simply-biz.com') &&
+    configuredAdminEmail
+      ? configuredAdminEmail
+      : emailSettings?.notificationEmails || configuredAdminEmail;
   const recipientList = parseNotificationEmails(
-    emailSettings?.notificationEmails,
-    branding.siteEmail || 'info@simply-biz.com'
+    rawNotificationEmails,
+    configuredAdminEmail || branding.siteEmail || 'info@simply-biz.com'
   );
   const recipientSummary = recipientList.join(', ');
   const subjectPrefix = emailSettings?.subjectPrefix || '[Simply Biz Quote]';
@@ -930,7 +994,6 @@ export async function sendQuoteEmails(
     console.error('Failed generating PDF proposal attachment:', pdfErr);
   }
 
-  const smtpStatus = await checkServerSmtpStatus().catch(() => ({ configured: false }));
   const provider = emailSettings?.deliveryProvider || 'formsubmit';
   const willUseServerEmail =
     provider === 'server_smtp' || (provider === 'formsubmit' && smtpStatus.configured);
@@ -964,7 +1027,8 @@ export async function sendQuoteEmails(
           adminEmail.html,
           emailSettings,
           adminAttachments,
-          smtpStatus.configured
+          smtpStatus.configured,
+          buildAdminLeadText(lead)
         )
       : Promise.resolve({
           ok: false,
@@ -998,7 +1062,7 @@ export async function sendQuoteEmails(
       );
     }
 
-    if ((provider === 'server_smtp' || smtpStatus.configured) && emailSettings) {
+    if (provider === 'server_smtp' || smtpStatus.configured) {
       return dispatchViaServerSmtp(
         [lead.email],
         lead,
@@ -1008,7 +1072,8 @@ export async function sendQuoteEmails(
         serverCustomerAttachments,
         replyToSupport,
         true,
-        false
+        false,
+        buildCustomerWelcomeText(lead)
       );
     }
 
@@ -1026,7 +1091,7 @@ export async function sendQuoteEmails(
     return {
       ok: false,
       status: 'Sent',
-      note: `Welcome message with ${COMPANY_PROFILE_PDF_FILENAME} ready. Configure SMTP_USER/SMTP_PASS (or RESEND_API_KEY) on Vercel/Server or Google Apps Script in Admin -> Email Settings for direct client inbox delivery.`,
+      note: `Welcome message with ${COMPANY_PROFILE_PDF_FILENAME} ready. Configure SMTP_USER/SMTP_PASS (or RESEND_API_KEY) on GoDaddy .env or Google Apps Script in Admin -> Email Settings for direct client inbox delivery.`,
     };
   })();
 
@@ -1087,7 +1152,7 @@ export async function sendTestEmail(
   const dummyLead: Lead = {
     id: `test-quote-${Date.now().toString().slice(-4)}`,
     name: customLeadData?.name || 'Alexander Vance (Test Prospect)',
-    email: 'prospect.test@simply-biz.com',
+    email: primaryRecipient || 'prospect.test@simply-biz.com',
     phone: customLeadData?.phone || '+971 52 732 9994',
     company: customLeadData?.company || 'Vance Global Enterprise LLC',
     jurisdiction: customLeadData?.jurisdiction || 'Mainland',
@@ -1096,11 +1161,15 @@ export async function sendTestEmail(
     message:
       customLeadData?.message ||
       'Verification test quote from Simply Biz Admin Panel to verify inbox delivery.',
-    budget: customLeadData?.budget || 'AED 25,000 - 35,000',
+    budget: customLeadData?.budget || 'AED 14,500 - 30,000',
     status: 'New',
     pipedriveStatus: 'synced',
     createdAt: new Date().toISOString(),
+    formLabel: 'Admin Test Verification',
   };
+
+  const smtpStatus = await checkServerSmtpStatus().catch(() => ({ configured: false }));
+  const provider = emailSettings?.deliveryProvider || 'formsubmit';
 
   const admEmail = generateAdminEmail(
     dummyLead,
@@ -1108,34 +1177,120 @@ export async function sendTestEmail(
     recipientSummary,
     emailSettings?.subjectPrefix || '[TEST QUOTE]'
   );
-  const realResult = await executeExternalEmailDelivery(
-    recipients,
-    dummyLead,
-    `[TEST QUOTE] ${admEmail.subject}`,
-    admEmail.html,
-    emailSettings
-  );
+  const custEmail = generateCustomerEmail(dummyLead, branding);
+
+  const shouldSendAdmin = templateType === 'admin_notification' || templateType === 'both';
+  const shouldSendCustomer = templateType === 'customer_confirmation' || templateType === 'both';
+
+  const [adminResult, customerResult] = await Promise.all([
+    shouldSendAdmin
+      ? executeExternalEmailDelivery(
+          recipients,
+          dummyLead,
+          `[TEST] ${admEmail.subject}`,
+          admEmail.html,
+          emailSettings,
+          [],
+          smtpStatus.configured,
+          buildAdminLeadText(dummyLead)
+        )
+      : Promise.resolve(null),
+    (async (): Promise<RealEmailDispatchResult | null> => {
+      if (!shouldSendCustomer) return null;
+      const replyToSupport = branding.siteEmail || recipients[0] || 'info@simply-biz.com';
+      if (
+        (provider === 'google_apps_script' || provider === 'webhook') &&
+        emailSettings?.webhookUrl?.trim()
+      ) {
+        return dispatchViaWebhook(
+          recipients,
+          dummyLead,
+          `[TEST] ${custEmail.subject}`,
+          custEmail.html,
+          emailSettings,
+          [],
+          replyToSupport
+        );
+      }
+      if (provider === 'server_smtp' || smtpStatus.configured) {
+        return dispatchViaServerSmtp(
+          recipients,
+          dummyLead,
+          `[TEST] ${custEmail.subject}`,
+          custEmail.html,
+          emailSettings,
+          [],
+          replyToSupport,
+          true,
+          false,
+          buildCustomerWelcomeText(dummyLead)
+        );
+      }
+      if (provider === 'emailjs' && emailSettings?.emailjsCustomerTemplateId?.trim()) {
+        return dispatchViaEmailJS(
+          primaryRecipient,
+          emailSettings.emailjsCustomerTemplateId.trim(),
+          dummyLead,
+          `[TEST] ${custEmail.subject}`,
+          custEmail.html,
+          emailSettings
+        );
+      }
+      return {
+        ok: false,
+        status: 'Failed',
+        note: 'Server SMTP / Resend is not configured on this server yet, so test Customer Welcome Email could not be dispatched.',
+      };
+    })(),
+  ]);
+
+  let realResult: RealEmailDispatchResult;
+  if (templateType === 'both' && adminResult && customerResult) {
+    const bothOk = adminResult.ok && customerResult.ok;
+    const anyPending =
+      adminResult.status === 'Pending Activation' ||
+      customerResult.status === 'Pending Activation';
+    realResult = {
+      ok: bothOk,
+      status: bothOk
+        ? 'Delivered'
+        : anyPending
+        ? 'Pending Activation'
+        : adminResult.ok || customerResult.ok
+        ? 'Sent'
+        : 'Failed',
+      note: `Admin Alert: ${adminResult.note} | Welcome Email: ${customerResult.note}`,
+    };
+  } else {
+    realResult =
+      (templateType === 'customer_confirmation' ? customerResult : adminResult) ||
+      customerResult ||
+      adminResult || {
+        ok: false,
+        status: 'Failed',
+        note: 'No test email template selected.',
+      };
+  }
 
   const logs: EmailLog[] = [];
   const now = new Date().toISOString();
 
-  if (templateType === 'customer_confirmation' || templateType === 'both') {
-    const custEmail = generateCustomerEmail(dummyLead, branding);
+  if (shouldSendCustomer && customerResult) {
     logs.push({
       id: `email-test-cust-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       leadId: dummyLead.id,
-      recipient: primaryRecipient,
+      recipient: recipientSummary,
       sender: `Simply Biz Concierge <${branding.siteEmail || 'info@simply-biz.com'}>`,
       subject: `[TEST] ${custEmail.subject}`,
       htmlBody: custEmail.html,
       type: 'customer_confirmation',
       sentAt: now,
-      status: realResult.status,
-      deliveryNote: realResult.note,
+      status: customerResult.status,
+      deliveryNote: customerResult.note,
     });
   }
 
-  if (templateType === 'admin_notification' || templateType === 'both') {
+  if (shouldSendAdmin && adminResult) {
     logs.push({
       id: `email-test-admin-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       leadId: dummyLead.id,
@@ -1145,8 +1300,8 @@ export async function sendTestEmail(
       htmlBody: admEmail.html,
       type: 'admin_notification',
       sentAt: now,
-      status: realResult.status,
-      deliveryNote: realResult.note,
+      status: adminResult.status,
+      deliveryNote: adminResult.note,
     });
   }
 

@@ -139,6 +139,55 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+function extractEmailAddress(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  const bracketMatch = trimmed.match(/<([^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)>/);
+  if (bracketMatch?.[1]) return bracketMatch[1].trim();
+  const plainMatch = trimmed.match(/([^\s<>,"']+@[^\s<>,"']+\.[^\s<>,"']+)/);
+  return plainMatch?.[1]?.trim() || '';
+}
+
+function extractDisplayName(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  const idx = trimmed.indexOf('<');
+  if (idx > 0) {
+    return trimmed.slice(0, idx).replace(/["<>\r\n]/g, '').trim();
+  }
+  return '';
+}
+
+function formatSenderAddress(
+  requestedDisplayName: unknown,
+  rawEnvFrom: string | undefined,
+  fallbackEmail: string
+): string {
+  const email = extractEmailAddress(rawEnvFrom) || extractEmailAddress(fallbackEmail);
+  if (!email) return '';
+  const envDisplayName = extractDisplayName(rawEnvFrom);
+  const reqName = typeof requestedDisplayName === 'string' ? requestedDisplayName : '';
+  const cleanName = (reqName || envDisplayName || 'Simply Biz')
+    .replace(/["<>\r\n]/g, '')
+    .trim();
+  return cleanName ? `"${cleanName}" <${email}>` : email;
+}
+
+function parseRecipientList(raw: unknown): string[] {
+  const items = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+    ? raw.split(/[,;]+/)
+    : [];
+  const cleaned = items
+    .map((item) => extractEmailAddress(typeof item === 'string' ? item : ''))
+    .filter(Boolean);
+  return Array.from(new Set(cleaned));
+}
+
+// If SMTP fails due to firewall/port-block/auth-disabled while Resend works, skip 3.5s SMTP waits for 10 mins
+let smtpBypassUntil = 0;
+
   // Server SMTP / Resend configuration status check (never leaks credentials)
   app.get('/api/email/status', (_req, res) => {
     const smtpUser = process.env.SMTP_USER || '';
@@ -146,22 +195,30 @@ async function startServer() {
     const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
     const smtpPort = Number(process.env.SMTP_PORT || '465');
     const resendApiKey = process.env.RESEND_API_KEY || '';
+    const adminLeadEmail = parseRecipientList(process.env.ADMIN_LEAD_EMAIL).join(', ');
+    const emailProviderEnv = (process.env.EMAIL_PROVIDER || 'auto').toLowerCase();
     const smtpConfigured = Boolean(smtpUser && smtpPass);
     const resendConfigured = Boolean(resendApiKey);
+    const useResendPrimary =
+      resendConfigured && (emailProviderEnv === 'resend' || !smtpConfigured || Date.now() < smtpBypassUntil);
+
     res.json({
       configured: smtpConfigured || resendConfigured,
-      provider: smtpConfigured ? 'smtp' : resendConfigured ? 'resend' : 'none',
-      smtpHost: smtpConfigured ? smtpHost : resendConfigured ? 'api.resend.com' : smtpHost,
-      smtpPort: smtpConfigured ? smtpPort : 443,
+      provider: useResendPrimary ? 'resend' : smtpConfigured ? 'smtp' : resendConfigured ? 'resend' : 'none',
+      smtpConfigured,
+      resendConfigured,
+      smtpHost: useResendPrimary ? 'api.resend.com' : smtpConfigured ? smtpHost : resendConfigured ? 'api.resend.com' : smtpHost,
+      smtpPort: useResendPrimary ? 443 : smtpConfigured ? smtpPort : 443,
       smtpUser: smtpUser
         ? smtpUser.replace(/(.{2}).+(@.+)/, '$1***$2')
         : resendConfigured
         ? 'Resend API Key Active'
         : '',
+      adminLeadEmail,
     });
   });
 
-  // Server-side GoDaddy / Gmail / SMTP / Resend email sender (scoped JSON parser so binary video upload stays untouched)
+  // Server-side Office365 / GoDaddy / Gmail / SMTP + Resend email sender (scoped JSON parser so binary video upload stays untouched)
   app.post('/api/email/send', express.json({ limit: '10mb' }), async (req, res) => {
     const smtpUser = process.env.SMTP_USER || '';
     const smtpPass = process.env.SMTP_PASS || '';
@@ -175,10 +232,11 @@ async function startServer() {
       typeof process.env.SMTP_TLS_REJECT_UNAUTHORIZED === 'string'
         ? process.env.SMTP_TLS_REJECT_UNAUTHORIZED === 'true'
         : smtpHost === 'smtp.gmail.com';
-    const smtpFrom = process.env.SMTP_FROM || smtpUser;
+    const smtpFromEnv = process.env.SMTP_FROM || smtpUser;
     const resendApiKey = process.env.RESEND_API_KEY || '';
-    const resendFrom =
-      process.env.RESEND_FROM || process.env.SMTP_FROM || 'Simply Biz <info@simply-biz.com>';
+    const resendFromEnv =
+      process.env.RESEND_FROM || process.env.SMTP_FROM || smtpUser || 'Simply Biz <info@simply-biz.com>';
+    const emailProviderEnv = (process.env.EMAIL_PROVIDER || 'auto').toLowerCase();
 
     const hasSmtp = Boolean(smtpUser && smtpPass);
     const hasResend = Boolean(resendApiKey);
@@ -193,14 +251,12 @@ async function startServer() {
     }
 
     const body = req.body || {};
-    const toList: string[] = Array.isArray(body.to)
-      ? body.to
-      : typeof body.to === 'string'
-      ? body.to.split(',').map((s: string) => s.trim()).filter(Boolean)
-      : [];
+    const requestedTo = parseRecipientList(body.to);
+    const toList =
+      requestedTo.length > 0 ? requestedTo : parseRecipientList(process.env.ADMIN_LEAD_EMAIL);
 
     if (toList.length === 0) {
-      res.status(400).json({ success: false, error: 'No recipient email provided.' });
+      res.status(400).json({ success: false, error: 'No valid recipient email provided.' });
       return;
     }
 
@@ -271,54 +327,60 @@ async function startServer() {
       }
     }
 
-    try {
-      if (hasSmtp) {
-        const { default: nodemailer } = await import('nodemailer');
-        const transporter = nodemailer.createTransport({
-          host: smtpHost,
-          port: smtpPort,
-          secure: smtpSecure,
-          tls: {
-            rejectUnauthorized,
-          },
-          connectionTimeout: 7000,
-          greetingTimeout: 7000,
-          socketTimeout: 9000,
-          auth: {
-            user: smtpUser,
-            pass: smtpPass,
-          },
-        });
+    const smtpFromHeader = formatSenderAddress(body.fromName, smtpFromEnv, smtpUser);
+    const resendFromHeader = formatSenderAddress(
+      body.fromName,
+      resendFromEnv,
+      smtpUser || 'info@simply-biz.com'
+    );
+    const replyToAddress = extractEmailAddress(typeof body.replyTo === 'string' ? body.replyTo : '');
+    const subjectText = body.subject || 'New Simply Biz Quote Request';
+    const plainText = body.text || 'New quote request received on Simply Biz.';
+    const htmlContent = body.html || undefined;
 
-        const info = await transporter.sendMail({
-          from: `${body.fromName || 'Simply Biz Quote Desk'} <${smtpFrom}>`,
-          to: toList.join(', '),
-          replyTo: body.replyTo || undefined,
-          subject: body.subject || 'New Simply Biz Quote Request',
-          text: body.text || 'New quote request received on Simply Biz.',
-          html: body.html || undefined,
-          attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
-        });
+    const sendViaSmtp = async (): Promise<{ messageId: string }> => {
+      const { default: nodemailer } = await import('nodemailer');
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpSecure,
+        requireTLS: !smtpSecure && smtpPort === 587,
+        tls: {
+          minVersion: 'TLSv1.2',
+          rejectUnauthorized,
+        },
+        connectionTimeout: 3500,
+        greetingTimeout: 3500,
+        socketTimeout: 7000,
+        auth: {
+          user: smtpUser,
+          pass: smtpPass,
+        },
+      });
 
-        res.json({
-          success: true,
-          provider: 'smtp',
-          messageId: info.messageId,
-          recipients: toList,
-          attachmentCount: emailAttachments.length,
-        });
-        return;
-      }
+      const info = await transporter.sendMail({
+        from: smtpFromHeader,
+        to: toList.join(', '),
+        replyTo: replyToAddress || undefined,
+        subject: subjectText,
+        text: plainText,
+        html: htmlContent,
+        attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
+      });
 
+      return { messageId: info.messageId || '' };
+    };
+
+    const sendViaResend = async (): Promise<{ messageId: string }> => {
       const resendPayload: Record<string, unknown> = {
-        from: resendFrom,
+        from: resendFromHeader,
         to: toList,
-        subject: body.subject || 'New Simply Biz Quote Request',
-        text: body.text || 'New quote request received on Simply Biz.',
-        html: body.html || undefined,
+        subject: subjectText,
+        text: plainText,
+        html: htmlContent,
       };
-      if (body.replyTo) {
-        resendPayload.reply_to = body.replyTo;
+      if (replyToAddress) {
+        resendPayload.reply_to = replyToAddress;
       }
       if (emailAttachments.length > 0) {
         resendPayload.attachments = emailAttachments.map((att) => ({
@@ -327,34 +389,120 @@ async function startServer() {
         }));
       }
 
-      const resendRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(resendPayload),
-      });
-      const resendData = await resendRes.json().catch(() => ({}));
-      if (resendRes.ok) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7500);
+      try {
+        const resendRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(resendPayload),
+          signal: controller.signal,
+        });
+        const resendData = await resendRes.json().catch(() => ({}));
+        if (!resendRes.ok) {
+          throw new Error(
+            resendData?.message || resendData?.error || `Resend API HTTP ${resendRes.status}`
+          );
+        }
+        return { messageId: resendData?.id || '' };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const preferResend =
+      hasResend &&
+      (emailProviderEnv === 'resend' || !hasSmtp || Date.now() < smtpBypassUntil);
+
+    if (preferResend) {
+      try {
+        const resendInfo = await sendViaResend();
         res.json({
           success: true,
           provider: 'resend',
-          messageId: resendData?.id || '',
+          messageId: resendInfo.messageId,
           recipients: toList,
           attachmentCount: emailAttachments.length,
         });
         return;
+      } catch (resendErr: any) {
+        const resendMsg = resendErr?.message || 'Resend delivery failed.';
+        console.error('[Simply Biz Email] Resend delivery failed:', resendMsg);
+        if (hasSmtp && emailProviderEnv !== 'resend') {
+          try {
+            const smtpInfo = await sendViaSmtp();
+            smtpBypassUntil = 0;
+            res.json({
+              success: true,
+              provider: 'smtp',
+              messageId: smtpInfo.messageId,
+              recipients: toList,
+              attachmentCount: emailAttachments.length,
+              fallbackFromResendError: resendMsg,
+            });
+            return;
+          } catch (smtpErr: any) {
+            const smtpMsg = smtpErr?.message || 'SMTP delivery failed.';
+            console.error('[Simply Biz Email] SMTP fallback also failed:', smtpMsg);
+            res.status(500).json({
+              success: false,
+              error: `Resend failed: ${resendMsg} | SMTP failed: ${smtpMsg}`,
+            });
+            return;
+          }
+        }
+        res.status(500).json({ success: false, error: resendMsg });
+        return;
+      }
+    }
+
+    try {
+      const smtpInfo = await sendViaSmtp();
+      smtpBypassUntil = 0;
+      res.json({
+        success: true,
+        provider: 'smtp',
+        messageId: smtpInfo.messageId,
+        recipients: toList,
+        attachmentCount: emailAttachments.length,
+      });
+      return;
+    } catch (smtpErr: any) {
+      const smtpMsg = smtpErr?.message || 'SMTP delivery failed.';
+      console.error(`[Simply Biz Email] SMTP (${smtpHost}:${smtpPort}) failed:`, smtpMsg);
+
+      if (hasResend) {
+        try {
+          const resendInfo = await sendViaResend();
+          if (/ETIMEDOUT|ECONN|ENOTFOUND|EHOSTUNREACH|535|SmtpClientAuthentication|Greeting/i.test(smtpMsg)) {
+            smtpBypassUntil = Date.now() + 10 * 60 * 1000;
+          }
+          res.json({
+            success: true,
+            provider: 'resend',
+            messageId: resendInfo.messageId,
+            recipients: toList,
+            attachmentCount: emailAttachments.length,
+            fallbackFromSmtpError: smtpMsg,
+          });
+          return;
+        } catch (resendErr: any) {
+          const resendMsg = resendErr?.message || 'Resend delivery failed.';
+          console.error('[Simply Biz Email] Resend fallback also failed:', resendMsg);
+          res.status(500).json({
+            success: false,
+            error: `SMTP failed (${smtpHost}:${smtpPort}): ${smtpMsg} | Resend fallback failed: ${resendMsg}`,
+          });
+          return;
+        }
       }
 
-      res.status(resendRes.status || 500).json({
-        success: false,
-        error: resendData?.message || resendData?.error || 'Resend API send failed.',
-      });
-    } catch (err: any) {
       res.status(500).json({
         success: false,
-        error: err?.message || 'Email delivery failed.',
+        error: `SMTP failed (${smtpHost}:${smtpPort}): ${smtpMsg}`,
       });
     }
   });
