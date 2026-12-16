@@ -5,14 +5,18 @@ import {
   getProposalPdfFilename,
 } from './pdfProposal';
 
-const EMAIL_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/simply-biz-email-logo.png';
+const EMAIL_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/website-logo.png?v=2';
 const EMAIL_WHATSAPP_DISPLAY = '+971 52 732 9994';
 const EMAIL_WHATSAPP_DIGITS = '971527329994';
 const EMAIL_OFFICE_ADDRESS = 'Regal Tower, 14th Floor, 1501, Al Mustaqbal Street, Business Bay, Dubai';
 
 function resolveEmailLogoUrl(branding?: SiteBranding): string {
   const raw = branding?.logoUrl?.trim();
-  if (raw && !raw.includes('Simply-Biz-Logo-png_ca8d7e32.png')) {
+  if (
+    raw &&
+    !raw.includes('Simply-Biz-Logo-png_ca8d7e32.png') &&
+    !raw.endsWith('/website-logo.png')
+  ) {
     if (/^https?:\/\//i.test(raw)) {
       return raw;
     }

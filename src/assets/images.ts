@@ -1,7 +1,7 @@
 // Verified production assets for Simply Biz
 // High-resolution photography for Dubai corporate architecture & executive boardrooms
 
-export const SIMPLY_BIZ_LOGO_COLOR = '/assets/aistudio/Simply-Biz-Logo-png_ca8d7e32.png';
+export const SIMPLY_BIZ_LOGO_COLOR = '/assets/aistudio/website-logo.png';
 export const SIMPLY_BIZ_LOGO_WHITE = '/assets/aistudio/Simply-Biz-Logo-white_ed8e5b57.png';
 
 export const APP_IMAGES = {
