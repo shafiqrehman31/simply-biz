@@ -6,6 +6,7 @@ import {
 } from './pdfProposal';
 
 const EMAIL_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/website-logo.png?v=2';
+const EMAIL_WHITE_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/Simply-Biz-Logo-white_ed8e5b57.png?v=2';
 const EMAIL_WHATSAPP_DISPLAY = '+971 52 732 9994';
 const EMAIL_WHATSAPP_DIGITS = '971527329994';
 const EMAIL_OFFICE_ADDRESS = 'Regal Tower, 14th Floor, 1501, Al Mustaqbal Street, Business Bay, Dubai';
@@ -25,6 +26,19 @@ function resolveEmailLogoUrl(branding?: SiteBranding): string {
     }
   }
   return EMAIL_LOGO_URL;
+}
+
+function resolveEmailWhiteLogoUrl(branding?: SiteBranding): string {
+  const raw = branding?.logoWhiteUrl?.trim();
+  if (raw && !raw.includes('Simply-Biz-Logo-white_ed8e5b57.png')) {
+    if (/^https?:\/\//i.test(raw)) {
+      return raw;
+    }
+    if (raw.startsWith('/')) {
+      return `https://www.simply-biz.com${raw}`;
+    }
+  }
+  return EMAIL_WHITE_LOGO_URL;
 }
 
 const EMAIL_STORAGE_KEY = 'simplybiz_sent_emails_v1';
@@ -144,7 +158,7 @@ export function generateCustomerEmail(
   _pdfFilename?: string
 ): { subject: string; html: string } {
   const subject = `Welcome to Simply Biz — Thank You for Your UAE Business Setup Inquiry [Ref: ${lead.id}]`;
-  const logoUrl = resolveEmailLogoUrl(branding);
+  const logoWhiteUrl = resolveEmailWhiteLogoUrl(branding);
   const contactEmail = branding.siteEmail || 'info@simply-biz.com';
   const visasCount = Math.max(0, Number(lead.visasNeeded) || 0);
   const jurisdictionLabel = lead.jurisdiction || 'Free Zone';
@@ -160,32 +174,129 @@ export function generateCustomerEmail(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(subject)}</title>
   <style>
-    .footer-white a, .footer-white span, .footer-white a[x-apple-data-detectors] { color: #ffffff !important; text-decoration: none !important; }
+    .footer-dark a, .footer-dark span, .footer-dark a[x-apple-data-detectors] { color: #1e293b !important; text-decoration: none !important; }
+    .orange-banner a, .orange-banner a[x-apple-data-detectors] { color: #ffffff !important; text-decoration: underline !important; }
   </style>
 </head>
 <body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(0, 16, 107, 0.08);">
-    <!-- White Header with Simply Biz Logo (Left) + Call Now & WhatsApp Buttons (Right) -->
+    <!-- Navy Header with White Logo (Left) + INQUIRY CONFIRMED Badge (Right) & Orange Divider -->
     <tr>
-      <td style="background-color: #ffffff; padding: 14px 28px; border-bottom: 2px solid #f85508;">
+      <td style="background-color: #00106b; padding: 20px 28px; border-bottom: 3px solid #f85508;">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
           <tr>
             <td align="left" style="vertical-align: middle;">
               <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-                <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="96" style="display: block; height: 96px; width: auto; max-width: 220px; border: 0;" />
+                <img src="${escapeHtml(logoWhiteUrl)}" alt="Simply Biz" height="68" style="display: block; height: 68px; width: auto; max-width: 180px; border: 0;" />
               </a>
             </td>
-            <td align="right" style="vertical-align: middle; white-space: nowrap;">
+            <td align="right" style="vertical-align: middle;">
+              <div style="display: inline-block; background-color: #f85508; color: #ffffff; font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; padding: 6px 14px; border-radius: 5px;">
+                INQUIRY CONFIRMED
+              </div>
+              <div style="font-size: 11px; color: #e2e8f0; margin-top: 7px; font-weight: 500;">
+                UAE Business Setup &amp; Corporate Services
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+
+    <!-- Main Body -->
+    <tr>
+      <td style="padding: 30px 28px 28px 28px;">
+        <h1 style="margin: 0 0 12px 0; font-size: 22px; line-height: 1.3; font-weight: 800; color: #00106b;">
+          Thank You, ${escapeHtml(lead.name)}!
+        </h1>
+
+        <p style="margin: 0 0 22px 0; font-size: 13.5px; line-height: 1.65; color: #475569;">
+          We have received your UAE business setup inquiry. Our advisory team at
+          <a href="https://www.simply-biz.com" style="color: #00106b; font-weight: 700; text-decoration: none;">www.simply-biz.com</a>
+          will reach out shortly &mdash; meanwhile, you can review our company profile in the attachment.
+        </p>
+
+        <!-- Reference ID Card -->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 18px;">
+          <tr>
+            <td style="padding: 13px 18px;">
+              <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.9px; color: #64748b; font-weight: 700; margin-bottom: 4px;">
+                REFERENCE ID
+              </div>
+              <div style="font-family: 'Courier New', Courier, monospace; font-size: 14px; font-weight: 800; color: #f85508; letter-spacing: 0.4px;">
+                ${escapeHtml(lead.id)}
+              </div>
+            </td>
+          </tr>
+        </table>
+
+        <!-- Submitted Query Card -->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #ffffff; border: 1px solid #cbd5e1; border-left: 4px solid #f85508; border-radius: 10px;">
+          <tr>
+            <td style="padding: 20px 22px;">
+              <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.8px; color: #00106b; text-transform: uppercase; margin-bottom: 14px;">
+                YOUR SUBMITTED QUERY
+              </div>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse: collapse;">
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Name</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #00106b; font-weight: 700; vertical-align: top;">${escapeHtml(lead.name)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Email</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #00106b; font-weight: 600; vertical-align: top;">
+                    <a href="mailto:${escapeHtml(lead.email)}" style="color: #00106b; text-decoration: underline;">${escapeHtml(lead.email)}</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Phone / WhatsApp</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #00106b; font-weight: 600; vertical-align: top;">${escapeHtml(lead.phone)}</td>
+                </tr>
+                ${lead.company ? `
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Company Name</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #00106b; font-weight: 600; vertical-align: top;">${escapeHtml(lead.company)}</td>
+                </tr>` : ''}
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Setup Package</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #f85508; font-weight: 700; vertical-align: top;">${escapeHtml(setupPackageLabel)}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Jurisdiction &amp; Visas</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #00106b; font-weight: 600; vertical-align: top;">${escapeHtml(jurisdictionLabel)} &bull; ${visasCount} Residence Visa${visasCount === 1 ? '' : 's'}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Business Activity</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #00106b; font-weight: 600; vertical-align: top;">${escapeHtml(lead.activityType || 'UAE Business Formation')}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Estimated Total</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #00106b; font-weight: 700; vertical-align: top;">${escapeHtml(lead.budget || 'Tailored Proposal')}</td>
+                </tr>
+                ${lead.message ? `
+                <tr>
+                  <td style="padding: 6px 0; font-size: 13px; color: #64748b; width: 38%; vertical-align: top;">Notes</td>
+                  <td style="padding: 6px 0; font-size: 13px; color: #334155; font-weight: 400; vertical-align: top;">${escapeHtml(lead.message)}</td>
+                </tr>` : ''}
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        <!-- Centered Action Buttons -->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top: 24px;">
+          <tr>
+            <td align="center">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table;">
                 <tr>
-                  <td style="padding-right: 8px;">
-                    <a href="tel:+${EMAIL_WHATSAPP_DIGITS}" style="display: inline-block; background-color: #00106b; color: #ffffff; text-decoration: none; padding: 10px 15px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
-                      Call Now
+                  <td style="padding: 4px 6px;">
+                    <a href="${whatsappUrl}" target="_blank" style="display: inline-block; background-color: #f85508; color: #ffffff; text-decoration: none; padding: 12px 20px; border-radius: 7px; font-weight: 700; font-size: 12.5px;">
+                      Chat on WhatsApp (${EMAIL_WHATSAPP_DISPLAY})
                     </a>
                   </td>
-                  <td>
-                    <a href="${whatsappUrl}" target="_blank" style="display: inline-block; background-color: #25D366; color: #ffffff; text-decoration: none; padding: 10px 15px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
-                      WhatsApp
+                  <td style="padding: 4px 6px;">
+                    <a href="https://www.simply-biz.com" target="_blank" style="display: inline-block; background-color: #00106b; color: #ffffff; text-decoration: none; padding: 12px 20px; border-radius: 7px; font-weight: 700; font-size: 12.5px;">
+                      Visit www.simply-biz.com
                     </a>
                   </td>
                 </tr>
@@ -196,146 +307,40 @@ export function generateCustomerEmail(
       </td>
     </tr>
 
-    <!-- Main Body -->
+    <!-- Light Corporate Contact Block -->
     <tr>
-      <td style="padding: 32px;">
-        <div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #f85508; text-transform: uppercase; margin-bottom: 8px;">
-          SIMPLY BIZ &bull; UAE BUSINESS SETUP ADVISORY
-        </div>
-        <h1 style="margin: 0 0 14px 0; font-size: 26px; line-height: 1.25; font-weight: 800; color: #00106b;">
-          Thank You, ${escapeHtml(lead.name)}!
-        </h1>
-        <div style="width: 44px; height: 3px; background-color: #f85508; margin-bottom: 18px;"></div>
-
-        <p style="margin: 0 0 22px 0; font-size: 14px; line-height: 1.65; color: #475569;">
-          We have received your UAE business setup inquiry. Our advisory team at
-          <a href="https://www.simply-biz.com" style="color: #00106b; font-weight: 600; text-decoration: none;">www.simply-biz.com</a>
-          will reach out shortly &mdash; meanwhile, you can review our company profile in the attachment.
-        </p>
-
-        <!-- Reference ID Card -->
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #f85508; border-radius: 10px; margin-bottom: 26px;">
-          <tr>
-            <td style="padding: 14px 18px;">
-              <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; font-weight: 700; margin-bottom: 4px;">
-                REFERENCE ID
-              </div>
-              <div style="font-family: 'Courier New', Courier, monospace; font-size: 17px; font-weight: 800; color: #00106b; letter-spacing: 0.5px;">
-                ${escapeHtml(lead.id)}
-              </div>
-            </td>
-          </tr>
-        </table>
-
-        <!-- Submitted Query Summary -->
-        <div style="font-size: 12px; font-weight: 800; letter-spacing: 0.8px; color: #00106b; text-transform: uppercase; margin-bottom: 12px;">
-          YOUR SUBMITTED QUERY
-        </div>
-
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; border-bottom: 1px solid #e2e8f0; background-color: #ffffff;">Name</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #00106b; font-weight: 700; border-bottom: 1px solid #e2e8f0; background-color: #ffffff;">${escapeHtml(lead.name)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; border-bottom: 1px solid #e2e8f0; background-color: #f8fafc;">Email</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #00106b; font-weight: 700; border-bottom: 1px solid #e2e8f0; background-color: #f8fafc;">
-              <a href="mailto:${escapeHtml(lead.email)}" style="color: #00106b; text-decoration: none;">${escapeHtml(lead.email)}</a>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; border-bottom: 1px solid #e2e8f0; background-color: #ffffff;">Phone / WhatsApp</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #00106b; font-weight: 600; border-bottom: 1px solid #e2e8f0; background-color: #ffffff;">${escapeHtml(lead.phone)}</td>
-          </tr>
-          ${lead.company ? `
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; border-bottom: 1px solid #e2e8f0; background-color: #f8fafc;">Company Name</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #00106b; font-weight: 600; border-bottom: 1px solid #e2e8f0; background-color: #f8fafc;">${escapeHtml(lead.company)}</td>
-          </tr>` : ''}
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; border-bottom: 1px solid #e2e8f0; background-color: ${lead.company ? '#ffffff' : '#f8fafc'};">Setup Package</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #f85508; font-weight: 700; border-bottom: 1px solid #e2e8f0; background-color: ${lead.company ? '#ffffff' : '#f8fafc'};">${escapeHtml(setupPackageLabel)}</td>
-          </tr>
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; border-bottom: 1px solid #e2e8f0; background-color: ${lead.company ? '#f8fafc' : '#ffffff'};">Jurisdiction &amp; Visas</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #00106b; font-weight: 600; border-bottom: 1px solid #e2e8f0; background-color: ${lead.company ? '#f8fafc' : '#ffffff'};">${escapeHtml(jurisdictionLabel)} &bull; ${visasCount} Residence Visa${visasCount === 1 ? '' : 's'}</td>
-          </tr>
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; border-bottom: 1px solid #e2e8f0; background-color: ${lead.company ? '#ffffff' : '#f8fafc'};">Business Activity</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #00106b; font-weight: 600; border-bottom: 1px solid #e2e8f0; background-color: ${lead.company ? '#ffffff' : '#f8fafc'};">${escapeHtml(lead.activityType || 'UAE Business Formation')}</td>
-          </tr>
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%;${lead.message ? ' border-bottom: 1px solid #e2e8f0;' : ''} background-color: ${lead.company ? '#f8fafc' : '#ffffff'};">Estimated Total</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #00106b; font-weight: 700;${lead.message ? ' border-bottom: 1px solid #e2e8f0;' : ''} background-color: ${lead.company ? '#f8fafc' : '#ffffff'};">${escapeHtml(lead.budget || 'Tailored Proposal')}</td>
-          </tr>
-          ${lead.message ? `
-          <tr>
-            <td style="padding: 12px 16px; font-size: 13px; color: #64748b; width: 38%; background-color: ${lead.company ? '#ffffff' : '#f8fafc'};">Notes</td>
-            <td style="padding: 12px 16px; font-size: 13px; color: #334155; font-weight: 400; background-color: ${lead.company ? '#ffffff' : '#f8fafc'};">${escapeHtml(lead.message)}</td>
-          </tr>` : ''}
-        </table>
-
-        <p style="margin: 14px 0 0 0; font-size: 12px; color: #64748b; line-height: 1.5;">
-          Need to update anything? Simply reply to
-          <a href="mailto:${escapeHtml(contactEmail)}" style="color: #475569; text-decoration: none; font-weight: 600;">${escapeHtml(contactEmail)}</a>
-          or reach us on WhatsApp below.
-        </p>
-      </td>
-    </tr>
-
-    <!-- Orange WhatsApp CTA Banner -->
-    <tr>
-      <td style="background-color: #f85508; padding: 20px 28px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-          <tr>
-            <td style="vertical-align: middle; padding-right: 14px;">
-              <div style="font-size: 16px; font-weight: 800; color: #ffffff; margin: 0 0 4px 0;">
-                Let&#39;s Set Up Your Business in the UAE
-              </div>
-              <div style="font-size: 12px; color: #fff7ed; margin: 0;">
-                Speak with a Simply Biz advisor directly on WhatsApp.
-              </div>
-            </td>
-            <td align="right" style="vertical-align: middle; white-space: nowrap;">
-              <a href="${whatsappUrl}" style="display: inline-block; background-color: #00106b; color: #ffffff; text-decoration: none; padding: 11px 18px; border-radius: 8px; font-weight: 700; font-size: 12px;">
-                WhatsApp ${EMAIL_WHATSAPP_DISPLAY}
-              </a>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-
-    <!-- Navy Corporate Footer -->
-    <tr>
-      <td class="footer-white" style="background-color: #00106b; padding: 24px 28px; color: #ffffff;">
-        <div style="font-size: 13px; font-weight: 800; color: #ffffff; margin: 0 0 12px 0;">
+      <td class="footer-dark" style="background-color: #f1f5f9; border-top: 1px solid #e2e8f0; padding: 20px 28px; color: #1e293b;">
+        <div style="font-size: 12.5px; font-weight: 800; color: #00106b; margin: 0 0 8px 0;">
           Simply Biz &mdash; UAE Business Setup &amp; Corporate Services
         </div>
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-size: 12px; line-height: 1.75;">
-          <tr>
-            <td style="width: 92px; color: #f85508; font-weight: 700; padding: 2px 0; vertical-align: top;">Telephone:</td>
-            <td style="color: #ffffff; padding: 2px 0;">
-              <a href="tel:+${EMAIL_WHATSAPP_DIGITS}" style="color: #ffffff; text-decoration: none;">${EMAIL_WHATSAPP_DISPLAY}</a>
-            </td>
-          </tr>
-          <tr>
-            <td style="width: 92px; color: #f85508; font-weight: 700; padding: 2px 0; vertical-align: top;">Email:</td>
-            <td style="color: #ffffff; padding: 2px 0;">
-              <a href="mailto:${escapeHtml(contactEmail)}" style="color: #ffffff; text-decoration: none;">${escapeHtml(contactEmail)}</a>
-            </td>
-          </tr>
-          <tr>
-            <td style="width: 92px; color: #f85508; font-weight: 700; padding: 2px 0; vertical-align: top;">Website:</td>
-            <td style="color: #ffffff; padding: 2px 0;">
-              <a href="https://www.simply-biz.com" style="color: #ffffff; text-decoration: none;">www.simply-biz.com</a>
-            </td>
-          </tr>
-          <tr>
-            <td style="width: 92px; color: #f85508; font-weight: 700; padding: 2px 0; vertical-align: top;">Address:</td>
-            <td style="color: #ffffff; padding: 2px 0;"><span style="color: #ffffff; text-decoration: none;">${EMAIL_OFFICE_ADDRESS}</span></td>
-          </tr>
-        </table>
+        <div style="font-size: 11.5px; line-height: 1.7; color: #334155;">
+          <strong style="color: #00106b;">Telephone / WhatsApp:</strong>
+          <a href="tel:+${EMAIL_WHATSAPP_DIGITS}" style="color: #1e293b; text-decoration: none;">${EMAIL_WHATSAPP_DISPLAY}</a>
+          &nbsp;&bull;&nbsp;
+          <strong style="color: #00106b;">Email:</strong>
+          <a href="mailto:${escapeHtml(contactEmail)}" style="color: #f85508; text-decoration: none; font-weight: 600;">${escapeHtml(contactEmail)}</a>
+          <br />
+          <strong style="color: #00106b;">Website:</strong>
+          <a href="https://www.simply-biz.com" style="color: #1e293b; text-decoration: none;">www.simply-biz.com</a>
+          <br />
+          <strong style="color: #00106b;">Address:</strong>
+          <span style="color: #1e293b; text-decoration: none;">${EMAIL_OFFICE_ADDRESS}</span>
+        </div>
+      </td>
+    </tr>
+
+    <!-- Bottom Orange Banner -->
+    <tr>
+      <td class="orange-banner" style="background-color: #f85508; padding: 18px 28px; color: #ffffff;">
+        <div style="font-size: 14px; font-weight: 800; color: #ffffff; margin: 0 0 4px 0;">
+          Let&#39;s Set Up Your Business in the UAE
+        </div>
+        <div style="font-size: 11.5px; color: #ffffff; line-height: 1.5; margin: 0;">
+          Reply directly to
+          <a href="mailto:${escapeHtml(contactEmail)}" style="color: #ffffff; font-weight: 700; text-decoration: underline;">${escapeHtml(contactEmail)}</a>
+          or message us on WhatsApp at
+          <a href="${whatsappUrl}" target="_blank" style="color: #ffffff; font-weight: 700; text-decoration: underline;">${EMAIL_WHATSAPP_DISPLAY}</a>
+        </div>
       </td>
     </tr>
   </table>
@@ -395,31 +400,9 @@ export function generateAdminEmail(
 <body>
   <div class="container">
     <div class="logo-bar">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-        <tr>
-          <td align="left" style="vertical-align: middle;">
-            <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-              <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="88" style="display: block; height: 88px; width: auto; max-width: 220px; border: 0;" />
-            </a>
-          </td>
-          <td align="right" style="vertical-align: middle; white-space: nowrap;">
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table;">
-              <tr>
-                <td style="padding-right: 8px;">
-                  <a href="tel:${lead.phone}" style="display: inline-block; background-color: #00106b; color: #ffffff; text-decoration: none; padding: 10px 14px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
-                    Call Lead
-                  </a>
-                </td>
-                <td>
-                  <a href="https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hello ${lead.name}, thank you for requesting a quote from Simply Biz UAE. I am following up on your request #${lead.id}.`)}" target="_blank" style="display: inline-block; background-color: #25D366; color: #ffffff; text-decoration: none; padding: 10px 14px; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1.2;">
-                    WhatsApp
-                  </a>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-      </table>
+      <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
+        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="80" style="display: block; height: 80px; width: auto; max-width: 220px; border: 0;" />
+      </a>
     </div>
     <div class="header">
       <span class="badge">New Lead Notification</span>
