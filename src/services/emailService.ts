@@ -1,8 +1,8 @@
 import { Lead, SiteBranding, EmailLog, EmailSettings } from '../types';
 import { saveEmailLogToFirestore, subscribeToFirestoreEmailLogs } from './firebase';
 import {
-  generateProposalPdfBase64,
-  getProposalPdfFilename,
+  fetchCompanyProfileAttachment,
+  COMPANY_PROFILE_PDF_FILENAME,
 } from './pdfProposal';
 
 const EMAIL_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/website-logo.png?v=2';
@@ -1049,25 +1049,9 @@ export async function sendQuoteEmails(
   const customerSenderName = 'Simply Biz Advisory';
 
   const provider = emailSettings?.deliveryProvider || 'formsubmit';
-  const proposalFilename = getProposalPdfFilename(lead);
-  let proposalAttachment: EmailAttachmentPayload | null = null;
-  try {
-    const contentBase64 = generateProposalPdfBase64(lead, branding);
-    proposalAttachment = {
-      filename: proposalFilename,
-      contentBase64,
-      contentType: 'application/pdf',
-    };
-  } catch (pdfErr) {
-    console.error('Failed generating proposal PDF attachment:', pdfErr);
-  }
 
-  // Admin notification does not include PDF attachments; user welcome email gets the generated proposal PDF
+  // Admin notification does not include PDF attachments; user welcome email attaches Siimply_Biz_Company_Profile__1__5083de67.pdf
   const adminAttachments: EmailAttachmentPayload[] = [];
-  const customerAttachments: EmailAttachmentPayload[] = proposalAttachment
-    ? [proposalAttachment]
-    : [];
-
   const customerEmail = generateCustomerEmail(lead, branding);
   const adminEmail = generateAdminEmail(lead, branding, recipientSummary, subjectPrefix);
 
@@ -1095,7 +1079,7 @@ export async function sendQuoteEmails(
       return {
         ok: false,
         status: 'Sent',
-        note: `Welcome email with ${proposalFilename} ready on Thank You page.`,
+        note: `Welcome email with ${COMPANY_PROFILE_PDF_FILENAME} ready on Thank You page.`,
       };
     }
 
@@ -1105,6 +1089,12 @@ export async function sendQuoteEmails(
       (provider === 'google_apps_script' || provider === 'webhook') &&
       emailSettings?.webhookUrl?.trim()
     ) {
+      let customerAttachments: EmailAttachmentPayload[] = [];
+      try {
+        customerAttachments = [await fetchCompanyProfileAttachment(branding)];
+      } catch {
+        // ignore PDF attachment error for webhook
+      }
       return dispatchViaWebhook(
         [lead.email],
         lead,
@@ -1123,9 +1113,9 @@ export async function sendQuoteEmails(
         customerEmail.subject,
         customerEmail.html,
         emailSettings,
-        customerAttachments,
+        [],
         replyToSupport,
-        false,
+        true,
         false,
         buildCustomerWelcomeText(lead),
         customerSenderName
@@ -1146,7 +1136,7 @@ export async function sendQuoteEmails(
     return {
       ok: false,
       status: 'Sent',
-      note: `Welcome message with ${proposalFilename} ready. Configure SMTP_USER/SMTP_PASS (or RESEND_API_KEY) on GoDaddy .env or Google Apps Script in Admin -> Email Settings for direct client inbox delivery.`,
+      note: `Welcome message with ${COMPANY_PROFILE_PDF_FILENAME} ready. Configure SMTP_USER/SMTP_PASS (or RESEND_API_KEY) on GoDaddy .env or Google Apps Script in Admin -> Email Settings for direct client inbox delivery.`,
     };
   })();
 
@@ -1254,29 +1244,23 @@ export async function sendTestEmail(
     (async (): Promise<RealEmailDispatchResult | null> => {
       if (!shouldSendCustomer) return null;
       const replyToSupport = branding.siteEmail || recipients[0] || 'info@simply-biz.com';
-      let testProposalAttachment: EmailAttachmentPayload[] = [];
-      try {
-        testProposalAttachment = [
-          {
-            filename: getProposalPdfFilename(dummyLead),
-            contentBase64: generateProposalPdfBase64(dummyLead, branding),
-            contentType: 'application/pdf',
-          },
-        ];
-      } catch {
-        // ignore PDF failure in test
-      }
       if (
         (provider === 'google_apps_script' || provider === 'webhook') &&
         emailSettings?.webhookUrl?.trim()
       ) {
+        let testCompanyProfileAttachment: EmailAttachmentPayload[] = [];
+        try {
+          testCompanyProfileAttachment = [await fetchCompanyProfileAttachment(branding)];
+        } catch {
+          // ignore PDF failure in test
+        }
         return dispatchViaWebhook(
           recipients,
           dummyLead,
           `[TEST] ${custEmail.subject}`,
           custEmail.html,
           emailSettings,
-          testProposalAttachment,
+          testCompanyProfileAttachment,
           replyToSupport
         );
       }
@@ -1287,9 +1271,9 @@ export async function sendTestEmail(
           `[TEST] ${custEmail.subject}`,
           custEmail.html,
           emailSettings,
-          testProposalAttachment,
+          [],
           replyToSupport,
-          false,
+          true,
           false,
           buildCustomerWelcomeText(dummyLead),
           'Simply Biz Advisory'

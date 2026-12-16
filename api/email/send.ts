@@ -123,6 +123,8 @@ export default async function handler(req: any, res: any) {
 
   if (body.attachCompanyProfile === true && !seenFilenames.has('Simply-Biz-Company-Profile.pdf')) {
     const companyProfilePath = findExistingFile([
+      path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile__1__5083de67.pdf'),
+      path.resolve(process.cwd(), 'dist', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile__1__5083de67.pdf'),
       path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
       path.resolve(process.cwd(), 'dist', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
       path.resolve(process.cwd(), 'public', 'Simply-Biz-Company-Profile.pdf'),

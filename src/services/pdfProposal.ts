@@ -724,7 +724,8 @@ const GUIDE_PDF_FILENAME = 'Simply-Biz-UAE-Business-Setup-Guide.pdf';
 export const BUSINESS_CARD_PDF_URL = '/assets/aistudio/Simply_Biz_Business_Card_9f10f41a.pdf';
 export const BUSINESS_CARD_PDF_FILENAME = 'Simply-Biz-Business-Card.pdf';
 
-export const COMPANY_PROFILE_PDF_URL = '/assets/aistudio/Siimply_Biz_Company_Profile_5083de67.pdf';
+export const COMPANY_PROFILE_PDF_URL = '/assets/aistudio/Siimply_Biz_Company_Profile__1__5083de67.pdf';
+const COMPANY_PROFILE_PDF_FALLBACK_URL = '/assets/aistudio/Siimply_Biz_Company_Profile_5083de67.pdf';
 export const COMPANY_PROFILE_PDF_FILENAME = 'Simply-Biz-Company-Profile.pdf';
 
 export const SIMPLY_BIZ_BUSINESS_CARD = {
@@ -1053,7 +1054,9 @@ export function generateBusinessCardPdfBytes(): Uint8Array {
 export async function fetchCompanyProfileAttachment(
   branding?: SiteBranding
 ): Promise<{ filename: string; contentBase64: string; contentType: string }> {
-  const staticBytes = await fetchValidStaticPdfBytes(COMPANY_PROFILE_PDF_URL);
+  const staticBytes =
+    (await fetchValidStaticPdfBytes(COMPANY_PROFILE_PDF_URL)) ||
+    (await fetchValidStaticPdfBytes(COMPANY_PROFILE_PDF_FALLBACK_URL));
   const bytes = staticBytes || generateCompanyProfilePdfBytes(branding);
   return {
     filename: COMPANY_PROFILE_PDF_FILENAME,
@@ -1063,7 +1066,9 @@ export async function fetchCompanyProfileAttachment(
 }
 
 export async function downloadCompanyProfilePdf(branding?: SiteBranding): Promise<void> {
-  const staticBytes = await fetchValidStaticPdfBytes(COMPANY_PROFILE_PDF_URL);
+  const staticBytes =
+    (await fetchValidStaticPdfBytes(COMPANY_PROFILE_PDF_URL)) ||
+    (await fetchValidStaticPdfBytes(COMPANY_PROFILE_PDF_FALLBACK_URL));
   const bytes = staticBytes || generateCompanyProfilePdfBytes(branding);
   triggerPdfBlobDownload(bytes, COMPANY_PROFILE_PDF_FILENAME);
 }

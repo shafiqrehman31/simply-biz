@@ -276,6 +276,10 @@ let smtpBypassUntil = 0;
 
     if (body.attachCompanyProfile === true && !seenFilenames.has('Simply-Biz-Company-Profile.pdf')) {
       const companyProfilePath = findExistingFile([
+        path.resolve(__dirname, 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile__1__5083de67.pdf'),
+        path.resolve(__dirname, 'dist', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile__1__5083de67.pdf'),
+        path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile__1__5083de67.pdf'),
+        path.resolve(process.cwd(), 'dist', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile__1__5083de67.pdf'),
         path.resolve(__dirname, 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
         path.resolve(__dirname, 'dist', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
         path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
