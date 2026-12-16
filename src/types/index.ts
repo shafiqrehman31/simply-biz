@@ -4,6 +4,7 @@ export type PageRoute =
   | 'services' 
   | 'why-us' 
   | 'contact' 
+  | 'thank-you'
   | 'admin' 
   | 'terms' 
   | 'privacy' 
@@ -28,9 +29,17 @@ export interface Lead {
   pipedriveDealId?: string | number | null;
   createdAt: string;
   notes?: string;
+  sourceForm?: 'home_quote_modal' | 'contact_page' | 'chatbot' | 'website_form';
+  formLabel?: string;
 }
 
-export type EmailDeliveryProvider = 'formsubmit' | 'web3forms' | 'emailjs' | 'webhook';
+export type EmailDeliveryProvider =
+  | 'formsubmit'
+  | 'google_apps_script'
+  | 'web3forms'
+  | 'emailjs'
+  | 'webhook'
+  | 'server_smtp';
 
 export interface EmailSettings {
   enabled: boolean;
@@ -58,6 +67,17 @@ export interface EmailLog {
   sentAt: string;
   status: 'Delivered' | 'Sent' | 'Pending Activation' | 'Failed';
   deliveryNote?: string;
+}
+
+export interface QuoteSubmissionSummary {
+  lead: Lead;
+  customerEmailHtml?: string;
+  customerEmailStatus: EmailLog['status'];
+  customerEmailNote?: string;
+  adminEmailStatus: EmailLog['status'];
+  pipedriveSynced: boolean;
+  pipedriveDealId?: string;
+  pdfFilename: string;
 }
 
 export interface PipedriveConfig {

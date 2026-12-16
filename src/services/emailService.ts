@@ -70,9 +70,23 @@ export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
   }
 }`;
 
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = 7000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function checkServerSmtpStatus(): Promise<ServerSmtpStatus> {
   try {
-    const res = await fetch('/api/email/status');
+    const res = await fetchWithTimeout('/api/email/status', {}, 2500);
     const ct = res.headers.get('content-type') || '';
     if (!res.ok || !ct.includes('application/json')) {
       return { configured: false };
@@ -178,7 +192,10 @@ export function generateCustomerEmail(
     <div class="content">
       <div class="salutation">Welcome, ${escapeHtml(lead.name)}!</div>
       <p class="intro">
-        Thank you for reaching out to <strong>Simply Biz</strong>. We help entrepreneurs, investors, and businesses set up smoothly in Dubai and across the United Arab Emirates — guiding you from choosing your ideal legal structure through to your trade licence, investor residence visas, and corporate bank account application.
+        Thank you for sharing your details with us. Your dedicated Senior Account Manager, <strong>Mr. ${escapeHtml(SIMPLY_BIZ_BUSINESS_CARD.fullName)}</strong>, is reviewing your information and will reach out to you soon to discuss the next steps.
+      </p>
+      <p class="intro" style="margin-top: -12px;">
+        At <strong>Simply Biz</strong>, we guide entrepreneurs and investors seamlessly across Dubai Mainland and 40+ UAE Free Zones — from activity selection and trade licence issuance to investor residence visas and corporate bank account advisory.
       </p>
 
       <div class="ref-card">
@@ -190,8 +207,11 @@ export function generateCustomerEmail(
       <div class="pdf-box">
         <div class="pdf-title">Attached Documents Included With This Email:</div>
         <p class="pdf-meta">
-          1. <strong>${escapeHtml(COMPANY_PROFILE_PDF_FILENAME)}</strong> — Overview of our Company Formation, Free Zone &amp; Mainland Licensing, Residence Visas, and Corporate Banking Advisory.<br>
-          2. <strong>${escapeHtml(proposalFilename)}</strong> — Preliminary Itemized Cost Breakdown: <strong>AED ${totalAed.toLocaleString()}</strong> (Zero Hidden Fees).
+          1. <strong>${escapeHtml(COMPANY_PROFILE_PDF_FILENAME)}</strong> — Official Simply Biz overview of our Company Formation, Free Zone &amp; Mainland Licensing, Residence Visas, and Corporate Banking Advisory.${
+            lead.budget === 'Tailored Consultation'
+              ? ''
+              : `<br>2. <strong>${escapeHtml(proposalFilename)}</strong> — Preliminary Itemized Proposal Document (Est. AED ${totalAed.toLocaleString()}, Zero Hidden Fees).`
+          }
         </p>
       </div>
 
@@ -465,14 +485,18 @@ async function dispatchViaFormSubmit(
   }
 
   try {
-    const response = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(primary)}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+    const response = await fetchWithTimeout(
+      `https://formsubmit.co/ajax/${encodeURIComponent(primary)}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
       },
-      body: JSON.stringify(payload),
-    });
+      7000
+    );
 
     const data = await response.json().catch(() => ({}));
     const isSuccess = data?.success === true || data?.success === 'true';
@@ -523,12 +547,14 @@ async function dispatchViaWeb3Forms(
   }
 
   try {
-    const response = await fetch('https://api.web3forms.com/submit', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+    const response = await fetchWithTimeout(
+      'https://api.web3forms.com/submit',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
       body: JSON.stringify({
         access_key: settings.web3formsAccessKey.trim(),
         subject,
@@ -546,7 +572,9 @@ async function dispatchViaWeb3Forms(
         Budget: lead.budget || 'Custom',
         Message: lead.message || 'No additional notes',
       }),
-    });
+      },
+      7000
+    );
 
     const data = await response.json().catch(() => ({}));
     if (data?.success === true) {
@@ -588,11 +616,13 @@ async function dispatchViaEmailJS(
   }
 
   try {
-    const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+    const response = await fetchWithTimeout(
+      'https://api.emailjs.com/api/v1.0/email/send',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
       body: JSON.stringify({
         service_id: settings.emailjsServiceId.trim(),
         template_id: templateId.trim(),
@@ -616,7 +646,9 @@ async function dispatchViaEmailJS(
           html_message: htmlBody,
         },
       }),
-    });
+      },
+      7000
+    );
 
     if (response.ok) {
       return {
@@ -668,23 +700,27 @@ async function dispatchViaWebhook(
 
   try {
     // Google Apps Script Web Apps do not respond to CORS OPTIONS preflight; text/plain avoids preflight cleanly
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': isGoogleAppsScript ? 'text/plain;charset=utf-8' : 'application/json',
+    const response = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': isGoogleAppsScript ? 'text/plain;charset=utf-8' : 'application/json',
+        },
+        body: JSON.stringify({
+          event: 'simplybiz_new_quote',
+          recipients,
+          fromName: settings.fromName || 'Simply Biz Quote Desk',
+          replyTo: replyToOverride || lead.email,
+          subject,
+          lead,
+          htmlBody,
+          attachments,
+          sentAt: new Date().toISOString(),
+        }),
       },
-      body: JSON.stringify({
-        event: 'simplybiz_new_quote',
-        recipients,
-        fromName: settings.fromName || 'Simply Biz Quote Desk',
-        replyTo: replyToOverride || lead.email,
-        subject,
-        lead,
-        htmlBody,
-        attachments,
-        sentAt: new Date().toISOString(),
-      }),
-    });
+      7000
+    );
 
     if (response.ok) {
       if (isGoogleAppsScript) {
@@ -733,30 +769,51 @@ async function dispatchViaServerSmtp(
   attachGuidePdf = false
 ): Promise<RealEmailDispatchResult> {
   try {
-    const response = await fetch('/api/email/send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
+    const response = await fetchWithTimeout(
+      '/api/email/send',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: recipients,
+          fromName: settings.fromName || 'Simply Biz Quote Desk',
+          replyTo: replyToOverride || lead.email,
+          subject,
+          html: htmlBody,
+          text: [
+            `Welcome, ${lead.name}!`,
+            ``,
+            `Thank you for sharing your details with us. Your dedicated Senior Account Manager, Mr. ${SIMPLY_BIZ_BUSINESS_CARD.fullName}, is reviewing your information and will reach out to you soon to discuss the next steps.`,
+            ``,
+            `Inquiry Reference: ${lead.id}`,
+            `Jurisdiction: ${lead.jurisdiction}`,
+            `Business Activity: ${lead.activityType || 'Business Setup'}`,
+            ``,
+            `Attached: Simply Biz Company Profile PDF (${COMPANY_PROFILE_PDF_FILENAME}).`,
+            ``,
+            `Contact Simply Biz:`,
+            `${SIMPLY_BIZ_BUSINESS_CARD.fullName} — ${SIMPLY_BIZ_BUSINESS_CARD.role}`,
+            `Phone / WhatsApp: ${SIMPLY_BIZ_BUSINESS_CARD.phone}`,
+            `Email: ${SIMPLY_BIZ_BUSINESS_CARD.email} | info@simply-biz.com`,
+            `Website: ${SIMPLY_BIZ_BUSINESS_CARD.website}`,
+            `Office: ${SIMPLY_BIZ_BUSINESS_CARD.address}`,
+          ].join('\n'),
+          attachments,
+          attachCompanyProfile,
+          attachGuidePdf,
+        }),
       },
-      body: JSON.stringify({
-        to: recipients,
-        fromName: settings.fromName || 'Simply Biz Quote Desk',
-        replyTo: replyToOverride || lead.email,
-        subject,
-        html: htmlBody,
-        text: `Welcome to Simply Biz! Your inquiry reference is ${lead.id}. Simply Biz Company Profile & Proposal PDF are attached. Senior Account Manager: ${SIMPLY_BIZ_BUSINESS_CARD.fullName} (${SIMPLY_BIZ_BUSINESS_CARD.phone}, ${SIMPLY_BIZ_BUSINESS_CARD.email}).`,
-        attachments,
-        attachCompanyProfile,
-        attachGuidePdf,
-      }),
-    });
+      9000
+    );
 
     const ct = response.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
       return {
         ok: false,
         status: 'Failed',
-        note: 'Server SMTP API route (/api/email/send) is not available on this host.',
+        note: 'Server Email API route (/api/email/send) is not available on this host.',
       };
     }
 
@@ -767,17 +824,18 @@ async function dispatchViaServerSmtp(
         attNames.unshift(COMPANY_PROFILE_PDF_FILENAME);
       }
       const attNote = attNames.length > 0 ? ` with attachments (${attNames.join(', ')})` : '';
+      const engineLabel = data?.provider === 'resend' ? 'Resend API' : 'Server SMTP';
       return {
         ok: true,
         status: 'Delivered',
-        note: `Sent via Server SMTP to ${recipients.join(', ')}${attNote}.`,
+        note: `Sent via ${engineLabel} to ${recipients.join(', ')}${attNote}.`,
       };
     }
 
     return {
       ok: false,
       status: 'Failed',
-      note: data?.error || `Server SMTP returned HTTP ${response.status}.`,
+      note: data?.error || `Server Email API returned HTTP ${response.status}.`,
     };
   } catch (err) {
     return {
@@ -794,7 +852,8 @@ async function executeExternalEmailDelivery(
   subject: string,
   htmlBody: string,
   settings?: EmailSettings,
-  attachments: EmailAttachmentPayload[] = []
+  attachments: EmailAttachmentPayload[] = [],
+  smtpConfigured = false
 ): Promise<RealEmailDispatchResult> {
   const provider = settings?.deliveryProvider || 'formsubmit';
 
@@ -816,6 +875,9 @@ async function executeExternalEmailDelivery(
   }
   if ((provider === 'webhook' || provider === 'google_apps_script') && settings) {
     return dispatchViaWebhook(recipients, lead, subject, htmlBody, settings, attachments);
+  }
+  if (smtpConfigured && settings) {
+    return dispatchViaServerSmtp(recipients, lead, subject, htmlBody, settings, attachments);
   }
   return dispatchViaFormSubmit(recipients, lead, subject, settings);
 }
@@ -868,95 +930,90 @@ export async function sendQuoteEmails(
     console.error('Failed generating PDF proposal attachment:', pdfErr);
   }
 
+  const smtpStatus = await checkServerSmtpStatus().catch(() => ({ configured: false }));
+  const provider = emailSettings?.deliveryProvider || 'formsubmit';
+  const willUseServerEmail =
+    provider === 'server_smtp' || (provider === 'formsubmit' && smtpStatus.configured);
+
   let companyProfileAttachment: EmailAttachmentPayload | null = null;
-  try {
-    companyProfileAttachment = await fetchCompanyProfileAttachment(branding);
-  } catch (profileErr) {
-    console.error('Failed loading Company Profile PDF attachment:', profileErr);
+  if (!willUseServerEmail) {
+    try {
+      companyProfileAttachment = await fetchCompanyProfileAttachment(branding);
+    } catch (profileErr) {
+      console.error('Failed loading Company Profile PDF attachment:', profileErr);
+    }
   }
 
   const adminAttachments = proposalAttachment ? [proposalAttachment] : [];
-  const customerAttachments: EmailAttachmentPayload[] = [];
-  if (companyProfileAttachment) customerAttachments.push(companyProfileAttachment);
-  if (proposalAttachment) customerAttachments.push(proposalAttachment);
+  const externalCustomerAttachments: EmailAttachmentPayload[] = [];
+  if (companyProfileAttachment) externalCustomerAttachments.push(companyProfileAttachment);
+  if (proposalAttachment) externalCustomerAttachments.push(proposalAttachment);
+  const serverCustomerAttachments: EmailAttachmentPayload[] = proposalAttachment
+    ? [proposalAttachment]
+    : [];
 
   const customerEmail = generateCustomerEmail(lead, branding, pdfFilename);
   const adminEmail = generateAdminEmail(lead, branding, recipientSummary, subjectPrefix);
 
-  const smtpStatus = await checkServerSmtpStatus().catch(() => ({ configured: false }));
-  const provider = emailSettings?.deliveryProvider || 'formsubmit';
+  const sendAdminPromise: Promise<RealEmailDispatchResult> =
+    emailSettings?.enabled !== false && recipientList.length > 0
+      ? executeExternalEmailDelivery(
+          recipientList,
+          lead,
+          adminEmail.subject,
+          adminEmail.html,
+          emailSettings,
+          adminAttachments,
+          smtpStatus.configured
+        )
+      : Promise.resolve({
+          ok: false,
+          status: 'Sent',
+          note: 'Email forwarding is paused in Admin -> Email Settings.',
+        });
 
-  let adminDeliveryResult: RealEmailDispatchResult = {
-    ok: false,
-    status: 'Sent',
-    note: 'Email forwarding is paused in Admin -> Email Settings.',
-  };
+  const sendCustomerPromise: Promise<RealEmailDispatchResult> = (async () => {
+    if (emailSettings?.enabled === false || !lead.email) {
+      return {
+        ok: false,
+        status: 'Sent',
+        note: `Welcome email with ${COMPANY_PROFILE_PDF_FILENAME} ready on Thank You page.`,
+      };
+    }
 
-  if (emailSettings?.enabled !== false && recipientList.length > 0) {
-    adminDeliveryResult = await executeExternalEmailDelivery(
-      recipientList,
-      lead,
-      adminEmail.subject,
-      adminEmail.html,
-      emailSettings,
-      adminAttachments
-    );
-  }
-
-  let customerDeliveryStatus: EmailLog['status'] = 'Sent';
-  let customerDeliveryNote = `Welcome email with ${COMPANY_PROFILE_PDF_FILENAME} and ${pdfFilename} generated on Thank You page.`;
-
-  if (emailSettings?.enabled !== false && lead.email) {
     const replyToSupport = branding.siteEmail || recipientList[0] || 'info@simply-biz.com';
 
-    if (provider === 'server_smtp' && emailSettings) {
-      const custRes = await dispatchViaServerSmtp(
-        [lead.email],
-        lead,
-        customerEmail.subject,
-        customerEmail.html,
-        emailSettings,
-        customerAttachments,
-        replyToSupport,
-        true,
-        false
-      );
-      customerDeliveryStatus = custRes.status;
-      customerDeliveryNote = custRes.note;
-    } else if (
+    if (
       (provider === 'google_apps_script' || provider === 'webhook') &&
       emailSettings?.webhookUrl?.trim()
     ) {
-      const custRes = await dispatchViaWebhook(
+      return dispatchViaWebhook(
         [lead.email],
         lead,
         customerEmail.subject,
         customerEmail.html,
         emailSettings,
-        customerAttachments,
+        externalCustomerAttachments,
         replyToSupport
       );
-      customerDeliveryStatus = custRes.status;
-      customerDeliveryNote = custRes.note;
-    } else if (smtpStatus.configured && emailSettings) {
-      const custRes = await dispatchViaServerSmtp(
+    }
+
+    if ((provider === 'server_smtp' || smtpStatus.configured) && emailSettings) {
+      return dispatchViaServerSmtp(
         [lead.email],
         lead,
         customerEmail.subject,
         customerEmail.html,
         emailSettings,
-        customerAttachments,
+        serverCustomerAttachments,
         replyToSupport,
         true,
         false
       );
-      customerDeliveryStatus = custRes.status;
-      customerDeliveryNote = custRes.note;
-    } else if (
-      provider === 'emailjs' &&
-      emailSettings?.emailjsCustomerTemplateId?.trim()
-    ) {
-      const custRes = await dispatchViaEmailJS(
+    }
+
+    if (provider === 'emailjs' && emailSettings?.emailjsCustomerTemplateId?.trim()) {
+      return dispatchViaEmailJS(
         lead.email,
         emailSettings.emailjsCustomerTemplateId.trim(),
         lead,
@@ -964,13 +1021,19 @@ export async function sendQuoteEmails(
         customerEmail.html,
         emailSettings
       );
-      customerDeliveryStatus = custRes.status;
-      customerDeliveryNote = custRes.note;
-    } else {
-      customerDeliveryStatus = 'Sent';
-      customerDeliveryNote = `Welcome message with ${COMPANY_PROFILE_PDF_FILENAME} & ${pdfFilename} ready on your Thank You page. Enable Server SMTP or Google Apps Script in Admin -> Email Settings to attach & deliver directly to client inboxes.`;
     }
-  }
+
+    return {
+      ok: false,
+      status: 'Sent',
+      note: `Welcome message with ${COMPANY_PROFILE_PDF_FILENAME} ready. Configure SMTP_USER/SMTP_PASS (or RESEND_API_KEY) on Vercel/Server or Google Apps Script in Admin -> Email Settings for direct client inbox delivery.`,
+    };
+  })();
+
+  const [adminDeliveryResult, customerDeliveryResult] = await Promise.all([
+    sendAdminPromise,
+    sendCustomerPromise,
+  ]);
 
   const now = new Date().toISOString();
   const logs: EmailLog[] = [
@@ -995,8 +1058,8 @@ export async function sendQuoteEmails(
       htmlBody: customerEmail.html,
       type: 'customer_confirmation',
       sentAt: now,
-      status: customerDeliveryStatus,
-      deliveryNote: customerDeliveryNote,
+      status: customerDeliveryResult.status,
+      deliveryNote: customerDeliveryResult.note,
     },
   ];
 

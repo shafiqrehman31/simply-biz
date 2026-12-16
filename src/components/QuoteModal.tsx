@@ -80,6 +80,8 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
         visasNeeded,
         budget,
         message: message.trim(),
+        sourceForm: 'home_quote_modal',
+        formLabel: 'Request Your Free Quote Form',
       });
 
       const customerEmailLog = res.emailsSent.find((em) => em.type === 'customer_confirmation');

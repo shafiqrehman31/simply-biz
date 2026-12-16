@@ -139,31 +139,55 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Server SMTP configuration status check (never leaks credentials)
+  // Server SMTP / Resend configuration status check (never leaks credentials)
   app.get('/api/email/status', (_req, res) => {
     const smtpUser = process.env.SMTP_USER || '';
     const smtpPass = process.env.SMTP_PASS || '';
     const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
+    const smtpPort = Number(process.env.SMTP_PORT || '465');
+    const resendApiKey = process.env.RESEND_API_KEY || '';
+    const smtpConfigured = Boolean(smtpUser && smtpPass);
+    const resendConfigured = Boolean(resendApiKey);
     res.json({
-      configured: Boolean(smtpUser && smtpPass),
-      smtpHost,
-      smtpUser: smtpUser ? smtpUser.replace(/(.{2}).+(@.+)/, '$1***$2') : '',
+      configured: smtpConfigured || resendConfigured,
+      provider: smtpConfigured ? 'smtp' : resendConfigured ? 'resend' : 'none',
+      smtpHost: smtpConfigured ? smtpHost : resendConfigured ? 'api.resend.com' : smtpHost,
+      smtpPort: smtpConfigured ? smtpPort : 443,
+      smtpUser: smtpUser
+        ? smtpUser.replace(/(.{2}).+(@.+)/, '$1***$2')
+        : resendConfigured
+        ? 'Resend API Key Active'
+        : '',
     });
   });
 
-  // Server-side Gmail / SMTP email sender (scoped JSON parser so binary video upload stays untouched)
+  // Server-side GoDaddy / Gmail / SMTP / Resend email sender (scoped JSON parser so binary video upload stays untouched)
   app.post('/api/email/send', express.json({ limit: '10mb' }), async (req, res) => {
     const smtpUser = process.env.SMTP_USER || '';
     const smtpPass = process.env.SMTP_PASS || '';
     const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
     const smtpPort = Number(process.env.SMTP_PORT || '465');
+    const smtpSecure =
+      typeof process.env.SMTP_SECURE === 'string' && process.env.SMTP_SECURE.length > 0
+        ? process.env.SMTP_SECURE === 'true'
+        : smtpPort === 465;
+    const rejectUnauthorized =
+      typeof process.env.SMTP_TLS_REJECT_UNAUTHORIZED === 'string'
+        ? process.env.SMTP_TLS_REJECT_UNAUTHORIZED === 'true'
+        : smtpHost === 'smtp.gmail.com';
     const smtpFrom = process.env.SMTP_FROM || smtpUser;
+    const resendApiKey = process.env.RESEND_API_KEY || '';
+    const resendFrom =
+      process.env.RESEND_FROM || process.env.SMTP_FROM || 'Simply Biz <info@simply-biz.com>';
 
-    if (!smtpUser || !smtpPass) {
+    const hasSmtp = Boolean(smtpUser && smtpPass);
+    const hasResend = Boolean(resendApiKey);
+
+    if (!hasSmtp && !hasResend) {
       res.status(400).json({
         success: false,
         error:
-          'Server SMTP credentials (SMTP_USER and SMTP_PASS) are not configured in environment variables.',
+          'Server email credentials (SMTP_USER + SMTP_PASS or RESEND_API_KEY) are not configured in GoDaddy/server .env variables.',
       });
       return;
     }
@@ -248,40 +272,89 @@ async function startServer() {
     }
 
     try {
-      const { default: nodemailer } = await import('nodemailer');
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port: smtpPort,
-        secure: smtpPort === 465,
-        connectionTimeout: 7000,
-        greetingTimeout: 7000,
-        socketTimeout: 9000,
-        auth: {
-          user: smtpUser,
-          pass: smtpPass,
-        },
-      });
+      if (hasSmtp) {
+        const { default: nodemailer } = await import('nodemailer');
+        const transporter = nodemailer.createTransport({
+          host: smtpHost,
+          port: smtpPort,
+          secure: smtpSecure,
+          tls: {
+            rejectUnauthorized,
+          },
+          connectionTimeout: 7000,
+          greetingTimeout: 7000,
+          socketTimeout: 9000,
+          auth: {
+            user: smtpUser,
+            pass: smtpPass,
+          },
+        });
 
-      const info = await transporter.sendMail({
-        from: `${body.fromName || 'Simply Biz Quote Desk'} <${smtpFrom}>`,
-        to: toList.join(', '),
-        replyTo: body.replyTo || undefined,
+        const info = await transporter.sendMail({
+          from: `${body.fromName || 'Simply Biz Quote Desk'} <${smtpFrom}>`,
+          to: toList.join(', '),
+          replyTo: body.replyTo || undefined,
+          subject: body.subject || 'New Simply Biz Quote Request',
+          text: body.text || 'New quote request received on Simply Biz.',
+          html: body.html || undefined,
+          attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
+        });
+
+        res.json({
+          success: true,
+          provider: 'smtp',
+          messageId: info.messageId,
+          recipients: toList,
+          attachmentCount: emailAttachments.length,
+        });
+        return;
+      }
+
+      const resendPayload: Record<string, unknown> = {
+        from: resendFrom,
+        to: toList,
         subject: body.subject || 'New Simply Biz Quote Request',
         text: body.text || 'New quote request received on Simply Biz.',
         html: body.html || undefined,
-        attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
-      });
+      };
+      if (body.replyTo) {
+        resendPayload.reply_to = body.replyTo;
+      }
+      if (emailAttachments.length > 0) {
+        resendPayload.attachments = emailAttachments.map((att) => ({
+          filename: att.filename,
+          content: att.content.toString('base64'),
+        }));
+      }
 
-      res.json({
-        success: true,
-        messageId: info.messageId,
-        recipients: toList,
-        attachmentCount: emailAttachments.length,
+      const resendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(resendPayload),
+      });
+      const resendData = await resendRes.json().catch(() => ({}));
+      if (resendRes.ok) {
+        res.json({
+          success: true,
+          provider: 'resend',
+          messageId: resendData?.id || '',
+          recipients: toList,
+          attachmentCount: emailAttachments.length,
+        });
+        return;
+      }
+
+      res.status(resendRes.status || 500).json({
+        success: false,
+        error: resendData?.message || resendData?.error || 'Resend API send failed.',
       });
     } catch (err: any) {
       res.status(500).json({
         success: false,
-        error: err?.message || 'SMTP send failed.',
+        error: err?.message || 'Email delivery failed.',
       });
     }
   });

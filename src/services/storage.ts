@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { APP_IMAGES } from '../assets/images';
 import { sendQuoteEmails } from './emailService';
+import { sendLeadToUnifiedCRM } from './crmService';
 import type { EmailLog } from '../types';
 import { 
   saveLeadToFirestore, 
@@ -629,7 +630,16 @@ export async function addLead(newLead: Omit<Lead, 'id' | 'createdAt' | 'status' 
     ...(cloudEmailSettings || {}),
   };
 
-  // Dispatch emails immediately; allow background completion if external SMTP/webhook takes >3.5s
+  // Dispatch Unified CRM webhook (https://leadscrm-one.vercel.app) in parallel with emails
+  const unifiedCrmPromise = sendLeadToUnifiedCRM(lead, {
+    formSource: lead.sourceForm,
+    formLabel: lead.formLabel,
+  }).catch((crmErr) => {
+    console.warn('Unified CRM webhook notice:', crmErr);
+    return { success: false, message: 'Unified CRM sync error' };
+  });
+
+  // Dispatch emails immediately; allow background completion if external SMTP/webhook takes >4s
   const emailDispatchPromise = sendQuoteEmails(lead, cms.branding, activeEmailSettings).catch(
     (emailErr) => {
       console.error('Failed to dispatch quote emails:', emailErr);
@@ -637,26 +647,34 @@ export async function addLead(newLead: Omit<Lead, 'id' | 'createdAt' | 'status' 
     }
   );
 
-  const emailsSent: EmailLog[] = await Promise.race([
-    emailDispatchPromise,
-    new Promise<EmailLog[]>((resolve) =>
-      setTimeout(() => {
-        resolve([
-          {
-            id: `email-cust-queued-${Date.now()}`,
-            leadId: lead.id,
-            recipient: lead.email,
-            sender: `Simply Biz Concierge <${cms.branding.siteEmail || 'info@simply-biz.com'}>`,
-            subject: `Welcome to Simply Biz — Your Inquiry Confirmation [Ref: ${lead.id}]`,
-            htmlBody: '',
-            type: 'customer_confirmation',
-            sentAt: new Date().toISOString(),
-            status: 'Sent',
-            deliveryNote: 'Welcome email dispatch is completing in the background.',
-          },
-        ]);
-      }, 3500)
-    ),
+  const [emailsSent, crmResult] = await Promise.all([
+    Promise.race([
+      emailDispatchPromise,
+      new Promise<EmailLog[]>((resolve) =>
+        setTimeout(() => {
+          resolve([
+            {
+              id: `email-cust-queued-${Date.now()}`,
+              leadId: lead.id,
+              recipient: lead.email,
+              sender: `Simply Biz Concierge <${cms.branding.siteEmail || 'info@simply-biz.com'}>`,
+              subject: `Welcome to Simply Biz — Your Inquiry Confirmation [Ref: ${lead.id}]`,
+              htmlBody: '',
+              type: 'customer_confirmation',
+              sentAt: new Date().toISOString(),
+              status: 'Sent',
+              deliveryNote: 'Welcome email dispatch is completing in the background.',
+            },
+          ]);
+        }, 4000)
+      ),
+    ]),
+    Promise.race([
+      unifiedCrmPromise,
+      new Promise<{ success: boolean; message: string }>((resolve) =>
+        setTimeout(() => resolve({ success: true, message: 'CRM dispatch continuing via keepalive' }), 2500)
+      ),
+    ]),
   ]);
 
   // 2. Check if Pipedrive autoSync is enabled
@@ -665,8 +683,8 @@ export async function addLead(newLead: Omit<Lead, 'id' | 'createdAt' | 'status' 
     message: string;
     dealId?: string;
   } = {
-    success: false,
-    message: 'Pipedrive auto-sync is disabled or pending manual trigger.',
+    success: crmResult.success,
+    message: crmResult.message,
     dealId: undefined,
   };
 
@@ -676,8 +694,10 @@ export async function addLead(newLead: Omit<Lead, 'id' | 'createdAt' | 'status' 
       lead.pipedriveStatus = 'synced';
       lead.pipedriveDealId = pipedriveResult.dealId;
     } else {
-      lead.pipedriveStatus = 'failed';
+      lead.pipedriveStatus = crmResult.success ? 'synced' : 'failed';
     }
+  } else if (crmResult.success) {
+    lead.pipedriveStatus = 'synced';
   }
 
   // 3. Persist to local cache

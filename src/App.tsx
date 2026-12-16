@@ -11,6 +11,7 @@ import {
   subscribeToVideos,
   subscribeToPublicCMS,
 } from './services/storage';
+import { captureTrackingParams } from './services/crmService';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { FloatingActions } from './components/FloatingActions';
@@ -83,6 +84,7 @@ export default function App() {
       }
     };
 
+    captureTrackingParams();
     syncRouteFromLocation();
     window.addEventListener('hashchange', syncRouteFromLocation);
     window.addEventListener('popstate', syncRouteFromLocation);

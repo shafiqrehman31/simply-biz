@@ -67,6 +67,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         visasNeeded,
         budget,
         message: message.trim(),
+        sourceForm: 'contact_page',
+        formLabel: 'Contact Page Quote Form',
       });
 
       const customerEmailLog = res.emailsSent.find((em) => em.type === 'customer_confirmation');

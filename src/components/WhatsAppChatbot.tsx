@@ -161,6 +161,8 @@ export const WhatsAppChatbot: React.FC<WhatsAppChatbotProps> = ({
         visasNeeded: 1,
         budget: 'Tailored Consultation',
         message: `Chatbot Proposal Request — Office Preference: ${officeLabel}`,
+        sourceForm: 'chatbot',
+        formLabel: 'Chatbot Consultation Form',
       });
 
       const customerEmailLog = res.emailsSent.find((em) => em.type === 'customer_confirmation');
