@@ -156,11 +156,11 @@ export function generateCustomerEmail(
 </head>
 <body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(0, 16, 107, 0.08);">
-    <!-- White Header with Simply Biz Logo (+40%) & Orange Accent Divider -->
+    <!-- White Header with Simply Biz Logo (2x Doubled) & Orange Accent Divider -->
     <tr>
-      <td style="background-color: #ffffff; padding: 22px 32px; border-bottom: 2px solid #f85508;">
+      <td style="background-color: #ffffff; padding: 24px 32px; border-bottom: 2px solid #f85508;">
         <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-          <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="62" style="display: block; height: 62px; width: auto; max-width: 266px; border: 0;" />
+          <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="124" style="display: block; height: 124px; width: auto; max-width: 380px; border: 0;" />
         </a>
       </td>
     </tr>
@@ -365,7 +365,7 @@ export function generateAdminEmail(
   <div class="container">
     <div class="logo-bar">
       <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="56" style="display: block; height: 56px; width: auto; max-width: 252px; border: 0;" />
+        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="112" style="display: block; height: 112px; width: auto; max-width: 360px; border: 0;" />
       </a>
     </div>
     <div class="header">
