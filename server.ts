@@ -267,6 +267,49 @@ let smtpBypassUntil = 0;
     }> = [];
     const seenFilenames = new Set<string>();
 
+    const findExistingFile = (candidates: string[]): string | null => {
+      for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) return candidate;
+      }
+      return null;
+    };
+
+    if (body.attachCompanyProfile === true && !seenFilenames.has('Simply-Biz-Company-Profile.pdf')) {
+      const companyProfilePath = findExistingFile([
+        path.resolve(__dirname, 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
+        path.resolve(__dirname, 'dist', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
+        path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
+        path.resolve(process.cwd(), 'dist', 'assets', 'aistudio', 'Siimply_Biz_Company_Profile_5083de67.pdf'),
+        path.resolve(__dirname, 'public', 'Simply-Biz-Company-Profile.pdf'),
+        path.resolve(__dirname, 'dist', 'Simply-Biz-Company-Profile.pdf'),
+      ]);
+      if (companyProfilePath) {
+        seenFilenames.add('Simply-Biz-Company-Profile.pdf');
+        emailAttachments.push({
+          filename: 'Simply-Biz-Company-Profile.pdf',
+          content: fs.readFileSync(companyProfilePath),
+          contentType: 'application/pdf',
+        });
+      }
+    }
+
+    if (body.attachGuidePdf === true && !seenFilenames.has('Simply-Biz-UAE-Business-Setup-Guide.pdf')) {
+      const guidePdfPath = findExistingFile([
+        path.resolve(__dirname, 'public', 'assets', 'aistudio', 'UAE_Business_Visa_and_Company_Setup_Guide_86ecdcad.pdf'),
+        path.resolve(__dirname, 'dist', 'assets', 'aistudio', 'UAE_Business_Visa_and_Company_Setup_Guide_86ecdcad.pdf'),
+        path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'UAE_Business_Visa_and_Company_Setup_Guide_86ecdcad.pdf'),
+        path.resolve(process.cwd(), 'dist', 'assets', 'aistudio', 'UAE_Business_Visa_and_Company_Setup_Guide_86ecdcad.pdf'),
+      ]);
+      if (guidePdfPath) {
+        seenFilenames.add('Simply-Biz-UAE-Business-Setup-Guide.pdf');
+        emailAttachments.push({
+          filename: 'Simply-Biz-UAE-Business-Setup-Guide.pdf',
+          content: fs.readFileSync(guidePdfPath),
+          contentType: 'application/pdf',
+        });
+      }
+    }
+
     if (Array.isArray(body.attachments)) {
       for (const item of body.attachments.slice(0, 5)) {
         if (
@@ -288,42 +331,6 @@ let smtpBypassUntil = 0;
             });
           }
         }
-      }
-    }
-
-    if (body.attachCompanyProfile === true && !seenFilenames.has('Simply-Biz-Company-Profile.pdf')) {
-      const companyProfilePath = path.resolve(
-        __dirname,
-        'public',
-        'assets',
-        'aistudio',
-        'Siimply_Biz_Company_Profile_5083de67.pdf'
-      );
-      if (fs.existsSync(companyProfilePath)) {
-        seenFilenames.add('Simply-Biz-Company-Profile.pdf');
-        emailAttachments.push({
-          filename: 'Simply-Biz-Company-Profile.pdf',
-          content: fs.readFileSync(companyProfilePath),
-          contentType: 'application/pdf',
-        });
-      }
-    }
-
-    if (body.attachGuidePdf === true && !seenFilenames.has('Simply-Biz-UAE-Business-Setup-Guide.pdf')) {
-      const guidePdfPath = path.resolve(
-        __dirname,
-        'public',
-        'assets',
-        'aistudio',
-        'UAE_Business_Visa_and_Company_Setup_Guide_86ecdcad.pdf'
-      );
-      if (fs.existsSync(guidePdfPath)) {
-        seenFilenames.add('Simply-Biz-UAE-Business-Setup-Guide.pdf');
-        emailAttachments.push({
-          filename: 'Simply-Biz-UAE-Business-Setup-Guide.pdf',
-          content: fs.readFileSync(guidePdfPath),
-          contentType: 'application/pdf',
-        });
       }
     }
 
