@@ -3,8 +3,6 @@ import { saveEmailLogToFirestore, subscribeToFirestoreEmailLogs } from './fireba
 import {
   generateProposalPdfBase64,
   getProposalPdfFilename,
-  fetchCompanyProfileAttachment,
-  COMPANY_PROFILE_PDF_FILENAME,
 } from './pdfProposal';
 
 const EMAIL_LOGO_URL = 'https://www.simply-biz.com/assets/aistudio/Simply-Biz-Logo-png_ca8d7e32.png';
@@ -139,7 +137,7 @@ export function generateCustomerEmail(
   branding: SiteBranding,
   _pdfFilename?: string
 ): { subject: string; html: string } {
-  const subject = `Thank You, ${lead.name} — Simply Biz UAE Business Setup Inquiry [Ref: ${lead.id}]`;
+  const subject = `Welcome to Simply Biz — Thank You for Your UAE Business Setup Inquiry [Ref: ${lead.id}]`;
   const logoUrl = resolveEmailLogoUrl(branding);
   const contactEmail = branding.siteEmail || 'info@simply-biz.com';
   const visasCount = Math.max(0, Number(lead.visasNeeded) || 0);
@@ -158,11 +156,11 @@ export function generateCustomerEmail(
 </head>
 <body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(0, 16, 107, 0.08);">
-    <!-- White Header with Simply Biz Logo & Orange Accent Divider -->
+    <!-- White Header with Simply Biz Logo (+40%) & Orange Accent Divider -->
     <tr>
       <td style="background-color: #ffffff; padding: 22px 32px; border-bottom: 2px solid #f85508;">
         <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-          <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="44" style="display: block; height: 44px; width: auto; max-width: 190px; border: 0;" />
+          <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="62" style="display: block; height: 62px; width: auto; max-width: 266px; border: 0;" />
         </a>
       </td>
     </tr>
@@ -323,10 +321,12 @@ export function generateAdminEmail(
   lead: Lead,
   branding: SiteBranding,
   recipientSummary = 'info@simply-biz.com',
-  subjectPrefix = '[Simply Biz Quote]'
+  subjectPrefix = ''
 ): { subject: string; html: string } {
-  const prefix = subjectPrefix.trim() ? `${subjectPrefix.trim()} ` : '';
-  const subject = `${prefix}New Quote Lead: ${lead.name} (${lead.jurisdiction} - ${lead.visasNeeded} Visas) [${lead.id}]`;
+  const rawPrefix = subjectPrefix.trim();
+  const customPrefix =
+    rawPrefix && rawPrefix !== '[Simply Biz Quote]' ? `${rawPrefix} ` : '';
+  const subject = `${customPrefix}New Lead Alert: ${lead.name} — ${lead.jurisdiction} (${lead.visasNeeded} Visas) [${lead.id}]`;
   const cleanPhone = lead.phone.replace(/[^0-9]/g, '');
   const logoUrl = resolveEmailLogoUrl(branding);
 
@@ -339,7 +339,7 @@ export function generateAdminEmail(
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f0f4f8; margin: 0; padding: 24px; color: #1e293b; }
     .container { max-width: 640px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0, 16, 107, 0.12); border: 2px solid #00106b; }
-    .logo-bar { background: #ffffff; padding: 18px 32px; border-bottom: 2px solid #f85508; }
+    .logo-bar { background: #ffffff; padding: 20px 32px; border-bottom: 2px solid #f85508; }
     .header { background: #00106b; padding: 24px 32px; color: #ffffff; }
     .badge { display: inline-block; background: #f85508; color: #ffffff; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
     .header h1 { margin: 4px 0 0 0; font-size: 20px; font-weight: 800; }
@@ -365,12 +365,12 @@ export function generateAdminEmail(
   <div class="container">
     <div class="logo-bar">
       <a href="https://www.simply-biz.com" style="text-decoration: none; display: inline-block;">
-        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="40" style="display: block; height: 40px; width: auto; max-width: 180px; border: 0;" />
+        <img src="${escapeHtml(logoUrl)}" alt="Simply Biz" height="56" style="display: block; height: 56px; width: auto; max-width: 252px; border: 0;" />
       </a>
     </div>
     <div class="header">
-      <span class="badge">Inbound Website Quote</span>
-      <h1>New Quote Request: ${escapeHtml(lead.name)}</h1>
+      <span class="badge">New Lead Notification</span>
+      <h1>New Lead: ${escapeHtml(lead.name)}</h1>
       <div style="font-size: 12px; color: #93c5fd; margin-top: 4px;">Destination: ${escapeHtml(lead.jurisdiction)} · ${lead.visasNeeded} Visa(s)</div>
     </div>
 
@@ -837,7 +837,8 @@ async function dispatchViaServerSmtp(
   replyToOverride?: string,
   attachCompanyProfile = false,
   attachGuidePdf = false,
-  plainTextOverride?: string
+  plainTextOverride?: string,
+  fromNameOverride?: string
 ): Promise<RealEmailDispatchResult> {
   try {
     const response = await fetchWithTimeout(
@@ -849,7 +850,7 @@ async function dispatchViaServerSmtp(
         },
         body: JSON.stringify({
           to: recipients,
-          fromName: settings?.fromName || 'Simply Biz Quote Desk',
+          fromName: fromNameOverride || settings?.fromName || 'Simply Biz',
           replyTo: replyToOverride || lead.email,
           subject,
           html: htmlBody,
@@ -874,8 +875,8 @@ async function dispatchViaServerSmtp(
     const data = await response.json().catch(() => ({}));
     if (response.ok && data?.success) {
       const attNames = attachments.map((a) => a.filename);
-      if (attachCompanyProfile && !attNames.includes(COMPANY_PROFILE_PDF_FILENAME)) {
-        attNames.unshift(COMPANY_PROFILE_PDF_FILENAME);
+      if (attachCompanyProfile && !attNames.includes('Simply-Biz-Company-Profile.pdf')) {
+        attNames.unshift('Simply-Biz-Company-Profile.pdf');
       }
       const attNote = attNames.length > 0 ? ` with attachments (${attNames.join(', ')})` : '';
       const engineLabel = data?.provider === 'resend' ? 'Resend API' : 'Server SMTP';
@@ -911,7 +912,8 @@ async function executeExternalEmailDelivery(
   settings?: EmailSettings,
   attachments: EmailAttachmentPayload[] = [],
   smtpConfigured = false,
-  plainTextOverride?: string
+  plainTextOverride?: string,
+  fromNameOverride?: string
 ): Promise<RealEmailDispatchResult> {
   const provider = settings?.deliveryProvider || 'formsubmit';
 
@@ -926,7 +928,8 @@ async function executeExternalEmailDelivery(
       lead.email,
       false,
       false,
-      plainTextOverride || buildAdminLeadText(lead)
+      plainTextOverride || buildAdminLeadText(lead),
+      fromNameOverride
     );
   }
   if (provider === 'web3forms' && settings) {
@@ -956,7 +959,8 @@ async function executeExternalEmailDelivery(
       lead.email,
       false,
       false,
-      plainTextOverride || buildAdminLeadText(lead)
+      plainTextOverride || buildAdminLeadText(lead),
+      fromNameOverride
     );
   }
   return dispatchViaFormSubmit(recipients, lead, subject, settings);
@@ -1004,38 +1008,31 @@ export async function sendQuoteEmails(
     configuredAdminEmail || branding.siteEmail || 'info@simply-biz.com'
   );
   const recipientSummary = recipientList.join(', ');
-  const subjectPrefix = emailSettings?.subjectPrefix || '[Simply Biz Quote]';
-  const fromName = emailSettings?.fromName || 'Simply Biz Quote Desk';
+  const subjectPrefix = emailSettings?.subjectPrefix || '';
+  const adminSenderName = 'Simply Biz New Leads';
+  const customerSenderName = 'Simply Biz Advisory';
 
-  const pdfFilename = getProposalPdfFilename(lead);
+  const provider = emailSettings?.deliveryProvider || 'formsubmit';
+  const proposalFilename = getProposalPdfFilename(lead);
   let proposalAttachment: EmailAttachmentPayload | null = null;
   try {
     const contentBase64 = generateProposalPdfBase64(lead, branding);
     proposalAttachment = {
-      filename: pdfFilename,
+      filename: proposalFilename,
       contentBase64,
       contentType: 'application/pdf',
     };
   } catch (pdfErr) {
-    console.error('Failed generating PDF proposal attachment:', pdfErr);
+    console.error('Failed generating proposal PDF attachment:', pdfErr);
   }
 
-  const provider = emailSettings?.deliveryProvider || 'formsubmit';
-  let companyProfileAttachment: EmailAttachmentPayload | null = null;
-  try {
-    companyProfileAttachment = await fetchCompanyProfileAttachment(branding);
-  } catch (profileErr) {
-    console.error('Failed loading Company Profile PDF attachment:', profileErr);
-  }
-
-  const adminAttachments = proposalAttachment ? [proposalAttachment] : [];
-  const externalCustomerAttachments: EmailAttachmentPayload[] = [];
-  if (companyProfileAttachment) externalCustomerAttachments.push(companyProfileAttachment);
-  const serverCustomerAttachments: EmailAttachmentPayload[] = companyProfileAttachment
-    ? [companyProfileAttachment]
+  // Admin notification does not include PDF attachments; user welcome email gets the generated proposal PDF
+  const adminAttachments: EmailAttachmentPayload[] = [];
+  const customerAttachments: EmailAttachmentPayload[] = proposalAttachment
+    ? [proposalAttachment]
     : [];
 
-  const customerEmail = generateCustomerEmail(lead, branding, pdfFilename);
+  const customerEmail = generateCustomerEmail(lead, branding);
   const adminEmail = generateAdminEmail(lead, branding, recipientSummary, subjectPrefix);
 
   const sendAdminPromise: Promise<RealEmailDispatchResult> =
@@ -1048,7 +1045,8 @@ export async function sendQuoteEmails(
           emailSettings,
           adminAttachments,
           smtpStatus.configured,
-          buildAdminLeadText(lead)
+          buildAdminLeadText(lead),
+          adminSenderName
         )
       : Promise.resolve({
           ok: false,
@@ -1061,7 +1059,7 @@ export async function sendQuoteEmails(
       return {
         ok: false,
         status: 'Sent',
-        note: `Welcome email with ${COMPANY_PROFILE_PDF_FILENAME} ready on Thank You page.`,
+        note: `Welcome email with ${proposalFilename} ready on Thank You page.`,
       };
     }
 
@@ -1077,7 +1075,7 @@ export async function sendQuoteEmails(
         customerEmail.subject,
         customerEmail.html,
         emailSettings,
-        externalCustomerAttachments,
+        customerAttachments,
         replyToSupport
       );
     }
@@ -1089,11 +1087,12 @@ export async function sendQuoteEmails(
         customerEmail.subject,
         customerEmail.html,
         emailSettings,
-        serverCustomerAttachments,
+        customerAttachments,
         replyToSupport,
-        true,
         false,
-        buildCustomerWelcomeText(lead)
+        false,
+        buildCustomerWelcomeText(lead),
+        customerSenderName
       );
     }
 
@@ -1111,7 +1110,7 @@ export async function sendQuoteEmails(
     return {
       ok: false,
       status: 'Sent',
-      note: `Welcome message with ${COMPANY_PROFILE_PDF_FILENAME} ready. Configure SMTP_USER/SMTP_PASS (or RESEND_API_KEY) on GoDaddy .env or Google Apps Script in Admin -> Email Settings for direct client inbox delivery.`,
+      note: `Welcome message with ${proposalFilename} ready. Configure SMTP_USER/SMTP_PASS (or RESEND_API_KEY) on GoDaddy .env or Google Apps Script in Admin -> Email Settings for direct client inbox delivery.`,
     };
   })();
 
@@ -1126,7 +1125,7 @@ export async function sendQuoteEmails(
       id: `email-admin-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       leadId: lead.id,
       recipient: recipientSummary,
-      sender: `${fromName} <${branding.siteEmail || 'info@simply-biz.com'}>`,
+      sender: `${adminSenderName} <${branding.siteEmail || 'info@simply-biz.com'}>`,
       subject: adminEmail.subject,
       htmlBody: adminEmail.html,
       type: 'admin_notification',
@@ -1138,7 +1137,7 @@ export async function sendQuoteEmails(
       id: `email-cust-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       leadId: lead.id,
       recipient: lead.email,
-      sender: `Simply Biz Concierge <${branding.siteEmail || 'info@simply-biz.com'}>`,
+      sender: `${customerSenderName} <${branding.siteEmail || 'info@simply-biz.com'}>`,
       subject: customerEmail.subject,
       htmlBody: customerEmail.html,
       type: 'customer_confirmation',
@@ -1212,12 +1211,25 @@ export async function sendTestEmail(
           emailSettings,
           [],
           smtpStatus.configured,
-          buildAdminLeadText(dummyLead)
+          buildAdminLeadText(dummyLead),
+          'Simply Biz New Leads'
         )
       : Promise.resolve(null),
     (async (): Promise<RealEmailDispatchResult | null> => {
       if (!shouldSendCustomer) return null;
       const replyToSupport = branding.siteEmail || recipients[0] || 'info@simply-biz.com';
+      let testProposalAttachment: EmailAttachmentPayload[] = [];
+      try {
+        testProposalAttachment = [
+          {
+            filename: getProposalPdfFilename(dummyLead),
+            contentBase64: generateProposalPdfBase64(dummyLead, branding),
+            contentType: 'application/pdf',
+          },
+        ];
+      } catch {
+        // ignore PDF failure in test
+      }
       if (
         (provider === 'google_apps_script' || provider === 'webhook') &&
         emailSettings?.webhookUrl?.trim()
@@ -1228,29 +1240,23 @@ export async function sendTestEmail(
           `[TEST] ${custEmail.subject}`,
           custEmail.html,
           emailSettings,
-          [],
+          testProposalAttachment,
           replyToSupport
         );
       }
       if (provider === 'server_smtp' || smtpStatus.configured) {
-        let testProfileAttachment: EmailAttachmentPayload[] = [];
-        try {
-          const att = await fetchCompanyProfileAttachment(branding);
-          testProfileAttachment = [att];
-        } catch {
-          // server-side attachCompanyProfile handles disk PDF
-        }
         return dispatchViaServerSmtp(
           recipients,
           dummyLead,
           `[TEST] ${custEmail.subject}`,
           custEmail.html,
           emailSettings,
-          testProfileAttachment,
+          testProposalAttachment,
           replyToSupport,
-          true,
           false,
-          buildCustomerWelcomeText(dummyLead)
+          false,
+          buildCustomerWelcomeText(dummyLead),
+          'Simply Biz Advisory'
         );
       }
       if (provider === 'emailjs' && emailSettings?.emailjsCustomerTemplateId?.trim()) {

@@ -38,9 +38,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="sticky top-0 z-50 bg-[#f0f4f8]/95 backdrop-blur-md border-b border-white/60 transition-colors shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-24 sm:h-28 lg:h-[124px] gap-8">
+        <div className="flex items-center justify-between h-28 sm:h-[132px] lg:h-[148px] gap-8">
           
-          {/* Zone 1: Standard Brand Logo with doubled responsive sizing across mobile, tablet & desktop */}
+          {/* Zone 1: Brand Logo scaled +20% across mobile, tablet & desktop */}
           <div className="flex items-center shrink-0">
             <button
               onClick={() => handleNavClick('home')}
@@ -51,7 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <img
                   src={logoSrc}
                   alt={branding.siteName}
-                  className="h-20 sm:h-[88px] md:h-24 lg:h-[104px] w-auto max-w-[240px] sm:max-w-[280px] md:max-w-[320px] object-contain object-left transition-transform group-hover:scale-105 drop-shadow-xs"
+                  className="h-24 sm:h-[106px] md:h-[116px] lg:h-[125px] w-auto max-w-[288px] sm:max-w-[336px] md:max-w-[384px] object-contain object-left transition-transform group-hover:scale-105 drop-shadow-xs"
                 />
               ) : (
                 <div className="flex items-center gap-2.5">
